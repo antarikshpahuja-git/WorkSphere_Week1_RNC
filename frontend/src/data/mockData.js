@@ -515,9 +515,9 @@ export const EMPLOYEE_ACTIVITIES = [
 ];
 
 export const SYSTEM_INFO = [
-  { label: 'Environment', value: 'Week 1 Prototype (Frontend)' },
+  { label: 'Environment', value: 'Week 1 Full-Stack Prototype' },
   { label: 'Authentication', value: 'Simulated (Client-Side)' },
-  { label: 'Backend API', value: 'Spring Boot (Day 3 Pending)' },
+  { label: 'Backend API', value: 'Spring Boot 4.2.1 (REST)' },
   { label: 'Database Spec', value: 'MySQL 8.x (ER Designed)' },
-  { label: 'Task Storage', value: 'Static Mock Dataset' },
+  { label: 'Task Storage', value: 'In-Memory API (Non-Persistent)' },
 ];
