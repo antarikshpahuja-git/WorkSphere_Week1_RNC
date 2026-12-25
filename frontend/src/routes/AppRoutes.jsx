@@ -1,27 +1,78 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../layouts/DashboardLayout';
 import LoginPage from '../pages/LoginPage';
+import UnauthorizedPage from '../pages/UnauthorizedPage';
 import AdminDashboard from '../pages/AdminDashboard';
 import ManagerDashboard from '../pages/ManagerDashboard';
 import EmployeeDashboard from '../pages/EmployeeDashboard';
 import KanbanBoardPage from '../pages/KanbanBoardPage';
+import Logo from '../components/Logo';
+
+function AuthLoadingScreen() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
+      <Logo variant="light" size="lg" subtitle="Project & Task Management" />
+      <div className="mt-6 flex items-center gap-2.5 text-sm font-medium text-slate-600">
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
+        <span>Verifying session...</span>
+      </div>
+    </div>
+  );
+}
 
 function RequireAuth({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return <AuthLoadingScreen />;
+  }
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  return children;
+}
+
+function RoleGuard({ allowedRoles, children }) {
+  const { isAuthenticated, loading, user } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return <AuthLoadingScreen />;
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  if (!user?.role || !allowedRoles.includes(user.role)) {
+    return <Navigate to="/unauthorized" replace />;
   }
   return children;
 }
 
 export default function AppRoutes() {
-  const { isAuthenticated, user } = useAuth();
-  const homePath = isAuthenticated ? user?.dashboardPath || '/dashboard/manager' : '/login';
+  const { isAuthenticated, loading, user } = useAuth();
+
+  if (loading) {
+    return <AuthLoadingScreen />;
+  }
+
+  const homePath =
+    isAuthenticated && user?.dashboardPath ? user.dashboardPath : '/login';
 
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+
+      <Route
+        path="/unauthorized"
+        element={
+          <RequireAuth>
+            <UnauthorizedPage />
+          </RequireAuth>
+        }
+      />
 
       <Route
         element={
@@ -30,9 +81,30 @@ export default function AppRoutes() {
           </RequireAuth>
         }
       >
-        <Route path="/dashboard/admin" element={<AdminDashboard />} />
-        <Route path="/dashboard/manager" element={<ManagerDashboard />} />
-        <Route path="/dashboard/employee" element={<EmployeeDashboard />} />
+        <Route
+          path="/dashboard/admin"
+          element={
+            <RoleGuard allowedRoles={['ADMIN']}>
+              <AdminDashboard />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/dashboard/manager"
+          element={
+            <RoleGuard allowedRoles={['MANAGER']}>
+              <ManagerDashboard />
+            </RoleGuard>
+          }
+        />
+        <Route
+          path="/dashboard/employee"
+          element={
+            <RoleGuard allowedRoles={['EMPLOYEE']}>
+              <EmployeeDashboard />
+            </RoleGuard>
+          }
+        />
         <Route path="/kanban" element={<KanbanBoardPage />} />
       </Route>
 

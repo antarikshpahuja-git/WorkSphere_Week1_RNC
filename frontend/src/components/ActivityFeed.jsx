@@ -1,11 +1,19 @@
-export default function ActivityFeed({ title = 'Recent Activity', items = [] }) {
+export default function ActivityFeed({
+  title = 'Recent Activity',
+  items = [],
+  emptyMessage = 'No recent activity available.',
+  emptyHint = '',
+}) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
       <div className="border-b border-slate-100 px-5 py-4">
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
       </div>
       {items.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-slate-500">No recent activity yet.</p>
+        <div className="px-5 py-8 text-center">
+          <p className="text-sm font-medium text-slate-600">{emptyMessage}</p>
+          {emptyHint && <p className="mt-1 text-xs text-slate-400">{emptyHint}</p>}
+        </div>
       ) : (
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (

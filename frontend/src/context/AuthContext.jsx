@@ -1,70 +1,117 @@
-import { createContext, useContext, useState } from 'react';
-import { ROLE_PROFILES } from '../data/mockData';
-
-const STORAGE_KEY = 'worksphere_demo_session';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  clearAccessToken,
+  fetchCurrentUser,
+  loginApi,
+  logoutApi,
+  restoreSessionOnce,
+  setAuthFailureHandler,
+} from '../services/api';
+import { mapUserProfile } from '../utils/userMapper';
 
 const AuthContext = createContext(null);
 
-function loadInitialSession() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.role && ROLE_PROFILES[parsed.role]) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Simulated client-side session provider for the Week 1 prototype.
- * IMPORTANT: This does NOT verify credentials against a server or issue real tokens.
+ * Backend-driven authentication provider.
+ * - Keeps JWT access tokens strictly in memory (inside services/api.js).
+ * - Restores sessions on reload via single-flight refresh cookie rotation.
+ * - Derives role and identity solely from the Spring Boot backend response.
  */
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(loadInitialSession);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const login = ({ email, role }) => {
-    const baseProfile = ROLE_PROFILES[role] || ROLE_PROFILES.MANAGER;
-    const sessionUser = {
-      ...baseProfile,
-      email: email?.trim() || baseProfile.email,
-      isSimulated: true,
-      signedInAt: new Date().toISOString(),
+  useEffect(() => {
+    setAuthFailureHandler(() => {
+      setUser(null);
+    });
+    return () => setAuthFailureHandler(null);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const data = await restoreSessionOnce();
+        if (!active) return;
+
+        const mapped = mapUserProfile(data?.user);
+        if (mapped) {
+          setUser(mapped);
+        } else {
+          clearAccessToken();
+          setUser(null);
+        }
+      } catch (error) {
+        if (!active) return;
+        if (error?.code !== 'AUTH_STATE_CHANGED') {
+          clearAccessToken();
+          setUser(null);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      active = false;
     };
-    setUser(sessionUser);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sessionUser));
-    return sessionUser;
-  };
+  }, []);
 
-  const switchRole = (role) => {
-    const nextProfile = ROLE_PROFILES[role];
-    if (!nextProfile) return null;
-    const updatedUser = {
-      ...nextProfile,
-      email: user?.email && user.email !== ROLE_PROFILES[user.role]?.email
-        ? user.email
-        : nextProfile.email,
-      isSimulated: true,
-      signedInAt: new Date().toISOString(),
-    };
-    setUser(updatedUser);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updatedUser));
-    return updatedUser;
-  };
+  const login = useCallback(async ({ email, password }) => {
+    const data = await loginApi({ email, password });
+    const mapped = mapUserProfile(data?.user);
 
-  const logout = () => {
-    setUser(null);
-    sessionStorage.removeItem(STORAGE_KEY);
-  };
+    if (!mapped) {
+      clearAccessToken();
+      throw new Error('Unable to determine account role from server response.');
+    }
 
-  return (
-    <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), login, switchRole, logout }}>
-      {children}
-    </AuthContext.Provider>
+    setUser(mapped);
+    return mapped;
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutApi();
+    } catch {
+      // Proceed with local sign-out even if server revocation request fails or session is already expired.
+    } finally {
+      clearAccessToken();
+      setUser(null);
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const profile = await fetchCurrentUser();
+    const mapped = mapUserProfile(profile);
+    if (!mapped) {
+      clearAccessToken();
+      setUser(null);
+      return null;
+    }
+    setUser(mapped);
+    return mapped;
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      loading,
+      login,
+      logout,
+      refreshUser,
+    }),
+    [user, loading, login, logout, refreshUser]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

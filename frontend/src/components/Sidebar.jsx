@@ -10,11 +10,9 @@ import {
   Clock,
   LogOut,
   X,
-  ArrowLeftRight,
 } from 'lucide-react';
 import Logo from './Logo';
 import { useAuth } from '../context/AuthContext';
-import { ROLE_PROFILES } from '../data/mockData';
 
 const ROLE_QUICK_LINKS = {
   ADMIN: [
@@ -33,23 +31,15 @@ const ROLE_QUICK_LINKS = {
 };
 
 function SidebarContent({ onClose }) {
-  const { user, switchRole, logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const dashboardPath = user?.dashboardPath || '/dashboard/manager';
+  const dashboardPath = user?.dashboardPath || '/unauthorized';
   const scopeLinks = ROLE_QUICK_LINKS[user?.role] || [];
 
-  const handleRoleSwitch = (nextRole) => {
-    const updated = switchRole(nextRole);
-    if (updated) {
-      navigate(updated.dashboardPath);
-      onClose?.();
-    }
-  };
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    await logout();
     onClose?.();
+    navigate('/login', { replace: true });
   };
 
   const navLinkClass = ({ isActive }) =>
@@ -128,36 +118,29 @@ function SidebarContent({ onClose }) {
           </div>
         )}
 
-        {/* Demo role switcher */}
-        <div className="rounded-xl border border-slate-800 bg-slate-800/60 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
-            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Demo Role Switch</span>
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {Object.values(ROLE_PROFILES).map((profile) => {
-              const isCurrent = user?.role === profile.role;
-              return (
-                <button
-                  key={profile.role}
-                  type="button"
-                  onClick={() => handleRoleSwitch(profile.role)}
-                  className={`rounded-md px-1.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                    isCurrent
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-900/70 text-slate-300 hover:bg-slate-700 hover:text-white'
-                  }`}
-                >
-                  {profile.roleLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </nav>
 
-      {/* Footer / sign out */}
-      <div className="border-t border-slate-800 p-3">
+      {/* Signed-in account summary & sign out */}
+      <div className="border-t border-slate-800 p-3 space-y-2">
+        {user && (
+          <div className="flex items-center gap-2.5 rounded-lg bg-slate-800/60 px-3 py-2">
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                user.avatarColor || 'bg-indigo-600 text-white'
+              }`}
+            >
+              {user.initials || 'WS'}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-white">
+                {user.fullName || user.email}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">
+                {user.jobTitle || user.roleLabel}
+              </p>
+            </div>
+          </div>
+        )}
         <button
           type="button"
           onClick={handleLogout}

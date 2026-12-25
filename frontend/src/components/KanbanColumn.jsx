@@ -6,7 +6,17 @@ const COLUMN_ACCENT = {
   DONE: { dot: 'bg-emerald-500', count: 'bg-emerald-100 text-emerald-800' },
 };
 
-export default function KanbanColumn({ title, status, tasks = [] }) {
+export default function KanbanColumn({
+  title,
+  status,
+  tasks = [],
+  canManage = false,
+  busyTaskId = null,
+  onStatusChange,
+  onViewDetails,
+  onEdit,
+  onDelete,
+}) {
   const accent = COLUMN_ACCENT[status] || COLUMN_ACCENT.TODO;
 
   return (
@@ -30,7 +40,18 @@ export default function KanbanColumn({ title, status, tasks = [] }) {
             No tasks match the current filter.
           </div>
         ) : (
-          tasks.map((task) => <TaskCard key={task.id} task={task} />)
+          tasks.map((task) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              canManage={canManage}
+              isBusy={busyTaskId === task.id}
+              onStatusChange={onStatusChange}
+              onViewDetails={onViewDetails}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          ))
         )}
       </div>
     </section>

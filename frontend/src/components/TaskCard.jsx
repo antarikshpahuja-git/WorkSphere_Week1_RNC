@@ -1,4 +1,4 @@
-import { Calendar } from 'lucide-react';
+import { Calendar, Eye, Loader2, Pencil, Trash2 } from 'lucide-react';
 import Badge from './Badge';
 
 const PRIORITY_BORDER = {
@@ -7,13 +7,28 @@ const PRIORITY_BORDER = {
   LOW: 'border-l-emerald-500',
 };
 
+const STATUS_OPTIONS = [
+  { value: 'TODO', label: 'To Do' },
+  { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'DONE', label: 'Done' },
+];
+
 function formatDueDate(isoDate) {
   if (!isoDate) return 'No due date';
   const date = new Date(`${isoDate}T00:00:00`);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export default function TaskCard({ task }) {
+export default function TaskCard({
+  task,
+  canManage = false,
+  isBusy = false,
+  onStatusChange,
+  onViewDetails,
+  onEdit,
+  onDelete,
+}) {
   const accent = PRIORITY_BORDER[task.priority] || 'border-l-slate-300';
 
   return (
@@ -22,11 +37,56 @@ export default function TaskCard({ task }) {
     >
       <div className="flex items-center justify-between gap-2">
         <Badge value={task.priority} />
-        <span className="text-[11px] font-medium text-slate-400">#{task.id}</span>
+        <div className="flex items-center gap-1">
+          <span className="mr-1 text-[11px] font-medium text-slate-400">#{task.id}</span>
+          {onViewDetails && (
+            <button
+              type="button"
+              onClick={() => onViewDetails(task.id)}
+              className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              title={`View details for task #${task.id}`}
+              aria-label={`View details for ${task.title}`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          {canManage && onEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(task)}
+              disabled={isBusy}
+              className="rounded-md p-1 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
+              title={`Edit task #${task.id}`}
+              aria-label={`Edit ${task.title}`}
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          {canManage && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(task)}
+              disabled={isBusy}
+              className="rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+              title={`Delete task #${task.id}`}
+              aria-label={`Delete ${task.title}`}
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       <h3 className="mt-3 text-sm font-semibold leading-snug text-slate-900">{task.title}</h3>
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{task.description}</p>
+      {task.description && (
+        <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600">
+          {task.description}
+        </p>
+      )}
 
       {task.project && (
         <p className="mt-3 truncate text-[11px] font-medium text-indigo-600">{task.project}</p>
@@ -38,11 +98,11 @@ export default function TaskCard({ task }) {
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
               task.avatarColor || 'bg-slate-100 text-slate-700'
             }`}
-            title={task.assignedTo}
+            title={task.assigneeLabel}
           >
             {task.assigneeInitials}
           </span>
-          <span className="truncate text-xs font-medium text-slate-700">{task.assignedTo}</span>
+          <span className="truncate text-xs font-medium text-slate-700">{task.assigneeLabel}</span>
         </div>
 
         <span className="inline-flex shrink-0 items-center gap-1 text-xs text-slate-500">
@@ -51,9 +111,30 @@ export default function TaskCard({ task }) {
         </span>
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between">
-        <span className="text-[11px] text-slate-400">Status</span>
-        <Badge value={task.status} dot />
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <label htmlFor={`task-status-${task.id}`} className="text-[11px] text-slate-400">
+          Status
+        </label>
+        {onStatusChange ? (
+          <div className="flex items-center gap-1.5">
+            {isBusy && <Loader2 className="h-3 w-3 animate-spin text-indigo-600" aria-hidden="true" />}
+            <select
+              id={`task-status-${task.id}`}
+              value={task.status}
+              disabled={isBusy}
+              onChange={(e) => onStatusChange(task, e.target.value)}
+              className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <Badge value={task.status} dot />
+        )}
       </div>
     </article>
   );

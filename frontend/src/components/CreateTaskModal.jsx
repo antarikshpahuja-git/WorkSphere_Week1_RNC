@@ -1,32 +1,83 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, AlertCircle, Loader2 } from 'lucide-react';
-import { createTask, extractApiError } from '../services/api';
-import { PROJECTS, USERS_DIRECTORY } from '../data/mockData';
+import {
+  createTask,
+  extractApiError,
+  fetchTeamMembers,
+  updateTask,
+} from '../services/api';
 
-const INITIAL_FORM = {
-  title: '',
-  description: '',
-  assignedTo: 'Aarav Mehta',
-  project: 'Cloud Customer Portal',
-  priority: 'MEDIUM',
-  status: 'TODO',
-  dueDate: '2027-01-15',
-};
+function buildInitialForm(task, projects) {
+  if (task) {
+    return {
+      projectId: task.projectId !== null && task.projectId !== undefined ? String(task.projectId) : '',
+      assignedToId:
+        task.assignedToId !== null && task.assignedToId !== undefined
+          ? String(task.assignedToId)
+          : '',
+      title: task.title || '',
+      description: task.description || '',
+      priority: task.priority || 'MEDIUM',
+      status: task.status || 'TODO',
+      dueDate: task.dueDate || '',
+    };
+  }
 
-export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
-  const [form, setForm] = useState(INITIAL_FORM);
+  return {
+    projectId: projects.length > 0 ? String(projects[0].id) : '',
+    assignedToId: '',
+    title: '',
+    description: '',
+    priority: 'MEDIUM',
+    status: 'TODO',
+    dueDate: '',
+  };
+}
+
+export default function CreateTaskModal({
+  isOpen,
+  onClose,
+  onSaved,
+  projects = [],
+  task = null,
+}) {
+  const isEditMode = Boolean(task);
+  const [form, setForm] = useState(() => buildInitialForm(task, projects));
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState('');
+
+  const membersCacheRef = useRef(new Map());
+  const membersRequestSeq = useRef(0);
+
+  const selectedProject = useMemo(() => {
+    if (isEditMode && task) {
+      return (
+        projects.find((p) => String(p.id) === String(task.projectId)) || {
+          id: task.projectId,
+          name: task.project,
+          teamId: task.teamId,
+        }
+      );
+    }
+    return projects.find((p) => String(p.id) === String(form.projectId)) || null;
+  }, [isEditMode, task, projects, form.projectId]);
+
+  const activeTeamId = selectedProject?.teamId ?? null;
+
   useEffect(() => {
     if (isOpen) {
-      setForm(INITIAL_FORM);
+      setForm(buildInitialForm(task, projects));
       setFieldErrors({});
       setSubmitError('');
       setSubmitting(false);
+      setMembersError('');
     }
-  }, [isOpen]);
+  }, [isOpen, task, projects]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -37,26 +88,110 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, submitting, onClose]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!activeTeamId) {
+      setTeamMembers([]);
+      setMembersLoading(false);
+      setMembersError('');
+      return;
+    }
+
+    const cached = membersCacheRef.current.get(activeTeamId);
+    if (cached) {
+      setTeamMembers(cached);
+      setMembersLoading(false);
+      setMembersError('');
+      return;
+    }
+
+    const requestId = ++membersRequestSeq.current;
+    setMembersLoading(true);
+    setMembersError('');
+    setTeamMembers([]);
+
+    fetchTeamMembers(activeTeamId)
+      .then((list) => {
+        if (requestId !== membersRequestSeq.current) return;
+        const activeMembers = (Array.isArray(list) ? list : []).filter((m) => m.active);
+        membersCacheRef.current.set(activeTeamId, activeMembers);
+        setTeamMembers(activeMembers);
+      })
+      .catch((error) => {
+        if (requestId !== membersRequestSeq.current) return;
+        setMembersError(extractApiError(error).message);
+      })
+      .finally(() => {
+        if (requestId === membersRequestSeq.current) {
+          setMembersLoading(false);
+        }
+      });
+  }, [isOpen, activeTeamId]);
+
   if (!isOpen) return null;
 
   const updateField = (key, value) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => {
+      const next = { ...prev, [key]: value };
+      // Reset assignee when changing project so invalid cross-team IDs cannot be submitted.
+      if (key === 'projectId' && value !== prev.projectId) {
+        next.assignedToId = '';
+      }
+      return next;
+    });
     if (fieldErrors[key]) {
       setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
+    if (key === 'projectId' && fieldErrors.assignedToId) {
+      setFieldErrors((prev) => ({ ...prev, assignedToId: undefined }));
     }
     if (submitError) setSubmitError('');
   };
 
+  const currentAssigneeMissing =
+    isEditMode &&
+    !membersLoading &&
+    !membersError &&
+    form.assignedToId !== '' &&
+    !teamMembers.some((m) => String(m.id) === String(form.assignedToId));
+
   const validateClient = () => {
     const errors = {};
-    if (!form.title.trim()) errors.title = 'Title is required.';
-    if (!form.assignedTo.trim()) errors.assignedTo = 'Assignee is required.';
-    if (!form.dueDate) errors.dueDate = 'Due date is required.';
+    const trimmedTitle = form.title.trim();
+
+    if (!isEditMode && !form.projectId) {
+      errors.projectId = 'Project is required.';
+    }
+
+    if (!trimmedTitle) {
+      errors.title = 'Title is required.';
+    } else if (trimmedTitle.length > 160) {
+      errors.title = 'Title must be 160 characters or fewer.';
+    }
+
+    if (form.description.length > 4000) {
+      errors.description = 'Description must be 4000 characters or fewer.';
+    }
+
+    if (!['LOW', 'MEDIUM', 'HIGH'].includes(form.priority)) {
+      errors.priority = 'Priority is required (LOW, MEDIUM, or HIGH).';
+    }
+
+    if (!['TODO', 'IN_PROGRESS', 'DONE'].includes(form.status)) {
+      errors.status = 'Status is required (TODO, IN_PROGRESS, or DONE).';
+    }
+
+    if (!form.dueDate) {
+      errors.dueDate = 'Due date is required in YYYY-MM-DD format.';
+    }
+
     return errors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
+
     const clientErrors = validateClient();
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors);
@@ -67,17 +202,21 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
     setSubmitError('');
     setFieldErrors({});
 
+    const payload = {
+      projectId: isEditMode ? task.projectId : Number(form.projectId),
+      assignedToId: form.assignedToId ? Number(form.assignedToId) : null,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      priority: form.priority,
+      status: form.status,
+      dueDate: form.dueDate,
+    };
+
     try {
-      const created = await createTask({
-        title: form.title.trim(),
-        description: form.description.trim(),
-        assignedTo: form.assignedTo.trim(),
-        project: form.project.trim(),
-        priority: form.priority,
-        status: form.status,
-        dueDate: form.dueDate,
-      });
-      onCreated(created);
+      const saved = isEditMode
+        ? await updateTask(task.id, payload)
+        : await createTask(payload);
+      onSaved(saved, isEditMode);
       onClose();
     } catch (error) {
       const parsed = extractApiError(error);
@@ -95,7 +234,7 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="create-task-title"
+      aria-labelledby="task-modal-title"
     >
       <div
         className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
@@ -106,12 +245,13 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
-            <h2 id="create-task-title" className="text-lg font-semibold text-slate-900">
-              Create New Task
+            <h2 id="task-modal-title" className="text-lg font-semibold text-slate-900">
+              {isEditMode ? `Edit Task #${task.id}` : 'Create New Task'}
             </h2>
             <p className="text-xs text-slate-500">
-              Submits via <code className="font-mono text-indigo-600">POST /api/tasks</code>{' '}
-              (in-memory Week 1 store)
+              {isEditMode
+                ? 'Update task details via PUT /api/tasks/{id} (project cannot be changed)'
+                : 'Creates a task persisted in PostgreSQL via POST /api/tasks'}
             </p>
           </div>
           <button
@@ -145,9 +285,10 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
               type="text"
               value={form.title}
               onChange={(e) => updateField('title', e.target.value)}
-              placeholder="e.g., Add status filter to API response"
+              disabled={submitting}
+              placeholder="e.g., Implement API pagination"
               maxLength={160}
-              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none ${
+              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
                 fieldErrors.title
                   ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
                   : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
@@ -167,57 +308,104 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
               rows={3}
               value={form.description}
               onChange={(e) => updateField('description', e.target.value)}
-              placeholder="Concise implementation or acceptance details..."
-              maxLength={1000}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+              disabled={submitting}
+              placeholder="Implementation scope or acceptance criteria..."
+              maxLength={4000}
+              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
+                fieldErrors.description
+                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+              }`}
             />
+            {fieldErrors.description && (
+              <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.description}</p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="task-assignee" className="mb-1 block text-xs font-semibold text-slate-700">
-                Assigned To *
+              <label htmlFor="task-project" className="mb-1 block text-xs font-semibold text-slate-700">
+                Project *
               </label>
-              <input
-                id="task-assignee"
-                type="text"
-                list="worksphere-assignees"
-                value={form.assignedTo}
-                onChange={(e) => updateField('assignedTo', e.target.value)}
-                placeholder="Select or type name"
-                className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none ${
-                  fieldErrors.assignedTo
-                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
-                }`}
-              />
-              <datalist id="worksphere-assignees">
-                {USERS_DIRECTORY.map((u) => (
-                  <option key={u.id} value={u.name} />
-                ))}
-              </datalist>
-              {fieldErrors.assignedTo && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.assignedTo}</p>
+              {isEditMode ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {selectedProject?.name || task?.project || `Project #${task?.projectId}`}
+                </div>
+              ) : (
+                <select
+                  id="task-project"
+                  value={form.projectId}
+                  onChange={(e) => updateField('projectId', e.target.value)}
+                  disabled={submitting || projects.length === 0}
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 ${
+                    fieldErrors.projectId
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                  }`}
+                >
+                  <option value="">
+                    {projects.length > 0 ? 'Select a project...' : 'No projects available'}
+                  </option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.teamName ? ` (${p.teamName})` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {fieldErrors.projectId && (
+                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.projectId}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="task-project" className="mb-1 block text-xs font-semibold text-slate-700">
-                Project
+              <label htmlFor="task-assignee" className="mb-1 block text-xs font-semibold text-slate-700">
+                Assigned To <span className="font-normal text-slate-400">(optional)</span>
               </label>
               <select
-                id="task-project"
-                value={form.project}
-                onChange={(e) => updateField('project', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                id="task-assignee"
+                value={form.assignedToId}
+                onChange={(e) => updateField('assignedToId', e.target.value)}
+                disabled={submitting || !activeTeamId || membersLoading}
+                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 ${
+                  fieldErrors.assignedToId
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                }`}
               >
-                {PROJECTS.map((p) => (
-                  <option key={p.id} value={p.name}>
-                    {p.name}
+                <option value="">
+                  {membersLoading ? 'Loading team members...' : 'Unassigned'}
+                </option>
+                {currentAssigneeMissing && (
+                  <option value={form.assignedToId}>
+                    {task?.assignedTo || `User #${form.assignedToId}`} (inactive / not in team)
+                  </option>
+                )}
+                {teamMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.fullName} ({member.role})
                   </option>
                 ))}
-                <option value="General Workspace">General Workspace</option>
               </select>
+              {membersError && (
+                <p className="mt-1 text-xs text-rose-600">
+                  Unable to load team members: {membersError}
+                </p>
+              )}
+              {!membersLoading && !membersError && activeTeamId && teamMembers.length === 0 && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  No active members in this project&apos;s team. Task can remain unassigned.
+                </p>
+              )}
+              {currentAssigneeMissing && (
+                <p className="mt-1 text-[11px] text-amber-700">
+                  Current assignee is inactive or no longer on this team. Select an active member or Unassigned before saving.
+                </p>
+              )}
+              {fieldErrors.assignedToId && (
+                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.assignedToId}</p>
+              )}
             </div>
           </div>
 
@@ -230,12 +418,16 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
                 id="task-priority"
                 value={form.priority}
                 onChange={(e) => updateField('priority', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                disabled={submitting}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
               >
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>
               </select>
+              {fieldErrors.priority && (
+                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.priority}</p>
+              )}
             </div>
 
             <div>
@@ -246,12 +438,16 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
                 id="task-status"
                 value={form.status}
                 onChange={(e) => updateField('status', e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                disabled={submitting}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
               >
                 <option value="TODO">To Do</option>
                 <option value="IN_PROGRESS">In Progress</option>
                 <option value="DONE">Done</option>
               </select>
+              {fieldErrors.status && (
+                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.status}</p>
+              )}
             </div>
 
             <div>
@@ -263,7 +459,8 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => updateField('dueDate', e.target.value)}
-                className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none ${
+                disabled={submitting}
+                className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
                   fieldErrors.dueDate
                     ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
                     : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
@@ -286,11 +483,17 @@ export default function CreateTaskModal({ isOpen, onClose, onCreated }) {
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+              disabled={submitting || (!isEditMode && projects.length === 0)}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              <span>{submitting ? 'Saving...' : 'Create Task'}</span>
+              <span>
+                {submitting
+                  ? 'Saving...'
+                  : isEditMode
+                    ? 'Save Changes'
+                    : 'Create Task'}
+              </span>
             </button>
           </div>
         </form>

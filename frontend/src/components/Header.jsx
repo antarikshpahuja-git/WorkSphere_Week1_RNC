@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Menu, ChevronDown, LogOut, ShieldCheck, ArrowLeftRight } from 'lucide-react';
+import { Menu, ChevronDown, LogOut } from 'lucide-react';
 import Badge from './Badge';
 import { useAuth } from '../context/AuthContext';
-import { ROLE_PROFILES } from '../data/mockData';
 
 function getPageMeta(pathname, roleLabel) {
   if (pathname.startsWith('/dashboard/admin')) {
@@ -22,7 +21,7 @@ function getPageMeta(pathname, roleLabel) {
 }
 
 export default function Header({ onOpenMobileMenu }) {
-  const { user, switchRole, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -40,16 +39,10 @@ export default function Header({ onOpenMobileMenu }) {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  const handleSwitchRole = (role) => {
-    const updated = switchRole(role);
+  const handleLogout = async () => {
     setMenuOpen(false);
-    if (updated) navigate(updated.dashboardPath);
-  };
-
-  const handleLogout = () => {
-    setMenuOpen(false);
-    logout();
-    navigate('/login');
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -73,11 +66,6 @@ export default function Header({ onOpenMobileMenu }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-3">
-        <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 md:inline-flex">
-          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Prototype Mode
-        </span>
-
         {user?.role && (
           <div className="hidden sm:block">
             <Badge value={user.role} dot />
@@ -102,10 +90,10 @@ export default function Header({ onOpenMobileMenu }) {
             </span>
             <span className="hidden min-w-0 sm:block">
               <span className="block truncate text-xs font-semibold text-slate-900">
-                {user?.name || 'Workspace User'}
+                {user?.fullName || 'Workspace User'}
               </span>
               <span className="block truncate text-[11px] text-slate-500">
-                {user?.title || user?.roleLabel}
+                {user?.jobTitle || user?.roleLabel}
               </span>
             </span>
             <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -117,31 +105,16 @@ export default function Header({ onOpenMobileMenu }) {
               className="absolute right-0 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
             >
               <div className="border-b border-slate-100 px-3 py-2">
-                <p className="text-sm font-semibold text-slate-900">{user?.name}</p>
-                <p className="truncate text-xs text-slate-500">{user?.email}</p>
-              </div>
-
-              <div className="border-b border-slate-100 py-1.5">
-                <p className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                  Switch Demo Role
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {user?.fullName || 'Workspace User'}
                 </p>
-                {Object.values(ROLE_PROFILES).map((profile) => (
-                  <button
-                    key={profile.role}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSwitchRole(profile.role)}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                      user?.role === profile.role
-                        ? 'bg-indigo-50 font-semibold text-indigo-700'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{profile.roleLabel}</span>
-                    <span className="text-[11px] text-slate-400">{profile.name}</span>
-                  </button>
-                ))}
+                <p className="truncate text-xs text-slate-500">{user?.email}</p>
+                {user?.roleLabel && (
+                  <p className="mt-1 text-[11px] font-medium text-indigo-600">
+                    {user.roleLabel}
+                    {user.jobTitle ? ` · ${user.jobTitle}` : ''}
+                  </p>
+                )}
               </div>
 
               <div className="pt-1.5">
