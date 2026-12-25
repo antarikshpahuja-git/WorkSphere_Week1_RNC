@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "WorkSphere Task API (Week 1)",
-    "description": "Postman collection for testing the WorkSphere Spring Boot REST API endpoints (GET & POST /api/tasks). Note: Week 1 uses in-memory storage; data resets when the backend restarts.",
+    "name": "WorkSphere REST API",
+    "description": "Postman v2.1 collection covering all 26 implemented WorkSphere backend endpoints across Authentication, Admin Users, Teams, Projects, and Tasks (PostgreSQL 17 + Flyway + Spring Security + JWT + HttpOnly refresh cookie + CSRF). Run 'Auth / 1. Get CSRF Cookie' and 'Auth / 2. Login' first. Postman automatically stores and sends the HttpOnly worksphere_refresh cookie across requests on the same host (http://localhost:8080).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -9,218 +9,524 @@
       "key": "baseUrl",
       "value": "http://localhost:8080",
       "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "xsrfToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loginEmail",
+      "value": "admin@example.com",
+      "type": "string"
+    },
+    {
+      "key": "loginPassword",
+      "value": "REPLACE_WITH_LOCAL_PASSWORD",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "managerId",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "teamId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "projectId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "taskId",
+      "value": "1",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "GET All Tasks",
-      "event": [
+      "name": "1. Auth",
+      "description": "Authentication lifecycle. Note: POST /api/auth/refresh and POST /api/auth/logout require both the HttpOnly worksphere_refresh cookie (managed automatically by Postman's cookie jar) AND the X-XSRF-TOKEN header matching the XSRF-TOKEN cookie from GET /api/auth/csrf. If Postman does not expose XSRF-TOKEN to scripts, copy it manually from Postman Cookies into the xsrfToken collection variable.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code is 200 OK', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Response is a JSON array', function () {",
-              "    const body = pm.response.json();",
-              "    pm.expect(body).to.be.an('array');",
-              "    pm.expect(body.length).to.be.at.least(1);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Accept",
-            "value": "application/json"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks",
-          "host": [
-            "{{baseUrl}}"
+          "name": "1.1 Get CSRF Cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const xsrf = pm.cookies.get('XSRF-TOKEN');",
+                  "if (xsrf) { pm.collectionVariables.set('xsrfToken', xsrf); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "tasks"
-          ]
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/auth/csrf"
+          }
+        },
+        {
+          "name": "1.2 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.accessToken) { pm.collectionVariables.set('accessToken', body.accessToken); }",
+                  "if (body.user && body.user.id) { pm.collectionVariables.set('userId', String(body.user.id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{loginPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "1.3 Me",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        },
+        {
+          "name": "1.4 Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.accessToken) { pm.collectionVariables.set('accessToken', body.accessToken); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrfToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh"
+          }
+        },
+        {
+          "name": "1.5 Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204 No Content', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.set('accessToken', '');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "X-XSRF-TOKEN", "value": "{{xsrfToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "POST Create Task (Valid)",
-      "event": [
+      "name": "2. Admin Users",
+      "description": "Requires ADMIN Bearer token.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code is 201 Created', function () {",
-              "    pm.response.to.have.status(201);",
-              "});",
-              "pm.test('Created task contains generated id', function () {",
-              "    const body = pm.response.json();",
-              "    pm.expect(body.id).to.be.a('number');",
-              "    pm.expect(body.title).to.eql('Prepare Week 1 API demo');",
-              "});"
+          "name": "2.1 List Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
             ],
-            "type": "text/javascript"
+            "url": "{{baseUrl}}/api/admin/users"
           }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Accept",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Prepare Week 1 API demo\",\n  \"description\": \"Verify GET and POST /api/tasks in Postman and React Kanban board.\",\n  \"assignedTo\": \"Aarav Mehta\",\n  \"project\": \"Cloud Customer Portal\",\n  \"priority\": \"HIGH\",\n  \"status\": \"TODO\",\n  \"dueDate\": \"2027-01-12\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks",
-          "host": [
-            "{{baseUrl}}"
+        {
+          "name": "2.2 Get User by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}"
+          }
+        },
+        {
+          "name": "2.3 Create User",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.collectionVariables.set('userId', String(body.id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "tasks"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Sample User\",\n  \"email\": \"sample.user@example.com\",\n  \"password\": \"REPLACE_WITH_12_PLUS_CHAR_PASSWORD\",\n  \"role\": \"EMPLOYEE\",\n  \"jobTitle\": \"Software Engineer\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users"
+          }
+        },
+        {
+          "name": "2.4 Update User Role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"MANAGER\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}/role"
+          }
+        },
+        {
+          "name": "2.5 Update User Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/users/{{userId}}/status"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "POST Create Task (Invalid - Blank Fields)",
-      "event": [
+      "name": "3. Teams",
+      "description": "GET endpoints allow ADMIN (all) and MANAGER (managed teams only). Write endpoints require ADMIN.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code is 400 Bad Request', function () {",
-              "    pm.response.to.have.status(400);",
-              "});",
-              "pm.test('Returns structured fieldErrors', function () {",
-              "    const body = pm.response.json();",
-              "    pm.expect(body.fieldErrors).to.be.an('object');",
-              "    pm.expect(body.fieldErrors.title).to.be.a('string');",
-              "});"
+          "name": "3.1 List Teams",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
             ],
-            "type": "text/javascript"
+            "url": "{{baseUrl}}/api/teams"
           }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"\",\n  \"assignedTo\": \"\",\n  \"priority\": null,\n  \"status\": null,\n  \"dueDate\": null\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks",
-          "host": [
-            "{{baseUrl}}"
+        {
+          "name": "3.2 Get Team by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/teams/{{teamId}}"
+          }
+        },
+        {
+          "name": "3.3 Create Team",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.collectionVariables.set('teamId', String(body.id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "tasks"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Platform Engineering\",\n  \"description\": \"Core backend and infrastructure team\",\n  \"managerId\": null\n}"
+            },
+            "url": "{{baseUrl}}/api/teams"
+          }
+        },
+        {
+          "name": "3.4 Assign / Change / Remove Team Manager",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"managerId\": {{managerId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/teams/{{teamId}}/manager"
+          }
+        },
+        {
+          "name": "3.5 List Team Members",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/teams/{{teamId}}/members"
+          }
+        },
+        {
+          "name": "3.6 Add Team Member",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/teams/{{teamId}}/members"
+          }
+        },
+        {
+          "name": "3.7 Remove Team Member",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/teams/{{teamId}}/members/{{userId}}"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "POST Create Task (Invalid - Bad Priority)",
-      "event": [
+      "name": "4. Projects",
+      "description": "GET allows ADMIN (all), MANAGER (managed teams), and EMPLOYEE (projects with >= 1 assigned task). POST allows ADMIN and owning MANAGER.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code is 400 Bad Request', function () {",
-              "    pm.response.to.have.status(400);",
-              "});"
+          "name": "4.1 List Projects",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
             ],
-            "type": "text/javascript"
+            "url": "{{baseUrl}}/api/projects"
           }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Invalid priority example\",\n  \"assignedTo\": \"Meera Rao\",\n  \"priority\": \"URGENT\",\n  \"status\": \"TODO\",\n  \"dueDate\": \"2027-01-12\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks",
-          "host": [
-            "{{baseUrl}}"
+        {
+          "name": "4.2 Get Project by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/projects/{{projectId}}"
+          }
+        },
+        {
+          "name": "4.3 Create Project",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.collectionVariables.set('projectId', String(body.id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "tasks"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"teamId\": {{teamId}},\n  \"name\": \"Customer Portal\",\n  \"description\": \"Web portal redesign and API integration\",\n  \"status\": \"ACTIVE\",\n  \"progress\": 0,\n  \"startDate\": \"2027-01-01\",\n  \"endDate\": \"2027-03-31\"\n}"
+            },
+            "url": "{{baseUrl}}/api/projects"
+          }
         }
-      }
+      ]
     },
     {
-      "name": "POST Create Task (Invalid - Bad Due Date)",
-      "event": [
+      "name": "5. Tasks",
+      "description": "GET/PATCH status allow ADMIN, owning MANAGER, and assigned EMPLOYEE. POST/PUT/DELETE allow ADMIN and owning MANAGER. projectId is immutable on PUT; assignedToId: null unassigns.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Status code is 400 Bad Request', function () {",
-              "    pm.response.to.have.status(400);",
-              "});"
+          "name": "5.1 List Tasks",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
             ],
-            "type": "text/javascript"
+            "url": "{{baseUrl}}/api/tasks"
           }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Invalid date example\",\n  \"assignedTo\": \"Kabir Das\",\n  \"priority\": \"LOW\",\n  \"status\": \"TODO\",\n  \"dueDate\": \"31-12-2026\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks",
-          "host": [
-            "{{baseUrl}}"
+        {
+          "name": "5.2 Get Task by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "5.3 Create Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "if (body.id) { pm.collectionVariables.set('taskId', String(body.id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ],
-          "path": [
-            "api",
-            "tasks"
-          ]
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": {{projectId}},\n  \"assignedToId\": null,\n  \"title\": \"Verify API integration\",\n  \"description\": \"Test task creation and status updates against PostgreSQL.\",\n  \"priority\": \"HIGH\",\n  \"status\": \"TODO\",\n  \"dueDate\": \"2027-01-15\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "5.4 Update Task (Full PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": {{projectId}},\n  \"assignedToId\": {{userId}},\n  \"title\": \"Verify API integration (updated)\",\n  \"description\": \"Updated scope after team review.\",\n  \"priority\": \"MEDIUM\",\n  \"status\": \"IN_PROGRESS\",\n  \"dueDate\": \"2027-01-20\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "5.5 Update Task Status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DONE\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/status"
+          }
+        },
+        {
+          "name": "5.6 Delete Task",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}"
+          }
         }
-      }
+      ]
     }
   ]
 }

@@ -1,245 +1,199 @@
 # WorkSphere — UI Wireframes & Navigation Flows
 
-This document defines the low-fidelity UI wireframes for **WorkSphere**'s Week 1 screens:
-
-1. **Login Page** (Desktop & Mobile)
-2. **Admin Dashboard**
-3. **Manager Dashboard**
-4. **Employee Dashboard**
-5. **Shared Navigation & Kanban Board Reference**
-
-These wireframes guide Day 2 frontend implementation to ensure consistent layout, role-specific focus, and SaaS-quality visual hierarchy.
+This document reflects the **actual implemented WorkSphere UI** across all routes, dashboards, modals, and role-based controls. Obsolete prototype controls (role selector, role switcher, mock activity items, fake metrics, and static diagnostics) have been removed.
 
 ---
 
-## 1. Navigation & Role Flow
+## 1. Navigation & Route Guard Flow
 
 ```mermaid
 flowchart TD
-    L["Login Page (/login)<br/>Email + Password + Role Demo Selector"] --> R{"Simulated Role<br/>(Week 1 Prototype)"}
-    R -->|Admin| AD["Admin Dashboard (/dashboard/admin)"]
-    R -->|Manager| MD["Manager Dashboard (/dashboard/manager)"]
-    R -->|Employee| ED["Employee Dashboard (/dashboard/employee)"]
-    AD --> KB["Kanban Board (/kanban)"]
+    L["Login Page (/login)<br/>Email + Password (Backend Auth)"] --> API["POST /api/auth/login<br/>DB role & HttpOnly refresh cookie"]
+    API -->|ADMIN| AD["Admin Dashboard (/dashboard/admin)<br/>RoleGuard(['ADMIN'])"]
+    API -->|MANAGER| MD["Manager Dashboard (/dashboard/manager)<br/>RoleGuard(['MANAGER'])"]
+    API -->|EMPLOYEE| ED["Employee Dashboard (/dashboard/employee)<br/>RoleGuard(['EMPLOYEE'])"]
+    AD --> KB["Kanban Board (/kanban)<br/>RequireAuth"]
     MD --> KB
     ED --> KB
-    KB --> L
+    AD -. "Unauthorized URL" .-> U["403 Unauthorized (/unauthorized)"]
+    MD -. "Unauthorized URL" .-> U
+    ED -. "Unauthorized URL" .-> U
+    U --> L
 ```
+
+On reload, `AppRoutes` renders a centered `AuthLoadingScreen` while `AuthProvider` executes `restoreSessionOnce()`. Unauthenticated users are redirected to `/login`.
 
 ---
 
-## 2. Login Page Wireframe
-
-### Desktop Split-Layout (`>= 1024px`)
+## 2. Login Page (`/login`)
 
 ```text
 +----------------------------------------------------------------------------------+
-|                                                                                  |
 |  +----------------------------------+   +-------------------------------------+  |
 |  |         BRANDING PANEL           |   |            LOGIN CARD               |  |
 |  |     (Deep Indigo Gradient)       |   |                                     |  |
-|  |                                  |   |  Welcome back                       |  |
-|  |  [W] WorkSphere                  |   |  Sign in to access your workspace   |  |
-|  |                                  |   |                                     |  |
-|  |  "Plan smarter. Align teams.     |   |  [Info Banner: Week 1 Prototype —   |  |
-|  |   Deliver every project on time."|   |   Simulated client-side login]      |  |
-|  |                                  |   |                                     |  |
-|  |  • Role-based dashboards         |   |  Email Address                      |  |
-|  |  • Visual Kanban task tracking   |   |  [ name@company.com              ]  |  |
-|  |  • Real-time progress clarity    |   |  (inline validation message)        |  |
+|  |  [W] WorkSphere                  |   |  Welcome back                       |  |
+|  |  Project & Task Management       |   |  Sign in with your work credentials |  |
+|  |                                  |   |  [Server Error Banner if 401/403]   |  |
+|  |  • Role-oriented dashboards      |   |                                     |  |
+|  |  • Visual 3-column Kanban board  |   |  Email Address                      |  |
+|  |  • Project progress & RBAC       |   |  [ name@company.com              ]  |  |
 |  |                                  |   |                                     |  |
 |  |  +----------------------------+  |   |  Password                           |  |
-|  |  | Mini Preview Card:         |  |   |  [ ••••••••••••••••      [Eye] ]  |  |
-|  |  | 12 Projects | 94% On-time  |  |   |  (show/hide toggle + validation)    |  |
-|  |  +----------------------------+  |   |                                     |  |
-|  |                                  |   |  Select Workspace Role (Demo)       |  |
-|  |                                  |   |  ( ) Admin  (•) Manager  ( ) Emp.   |  |
-|  |                                  |   |                                     |  |
-|  |                                  |   |  [          Sign In              ]  |  |
-|  |                                  |   |                                     |  |
+|  |  | Platform Capabilities      |  |   |  [ ••••••••••••••••      [Eye] ]  |  |
+|  |  | RBAC   | Kanban  | JWT     |  |   |                                     |  |
+|  |  | 3 Roles| 3 Cols  | API     |  |   |  [          Sign In              ]  |  |
+|  |  +----------------------------+  |   |  Secure access to your workspace.   |  |
 |  +----------------------------------+   +-------------------------------------+  |
-|                                                                                  |
 +----------------------------------------------------------------------------------+
 ```
 
-### Mobile Layout (`< 768px`)
-
-```text
-+----------------------------------+
-|  [W] WorkSphere                  |
-|  Project & Task Management       |
-+----------------------------------+
-|  Welcome back                    |
-|  [Prototype Notice Banner]       |
-|                                  |
-|  Email Address                   |
-|  [ name@company.com           ]  |
-|                                  |
-|  Password                        |
-|  [ ••••••••••••••       [Eye] ]  |
-|                                  |
-|  Workspace Role (Demo)           |
-|  [ Admin | Manager | Employee ]  |
-|                                  |
-|  [          Sign In           ]  |
-+----------------------------------+
-```
-
-**Key UX Notes:**
-- Clear brand mark and tagline establish SaaS identity immediately.
-- Explicit prototype notice distinguishes Week 1 simulated authentication from production security.
-- Inline error states appear below invalid email/password inputs; password input includes an accessible show/hide toggle button.
+- Mobile (`< 1024px`) stacks the brand logo above the centered sign-in card.
+- No role selector, no pre-filled credentials, duplicate-submit protection with spinner.
 
 ---
 
-## 3. Admin Dashboard Wireframe
-
-**Purpose:** Organization-wide visibility over users, roles, teams, projects, and system activity.
+## 3. Admin Dashboard (`/dashboard/admin`)
 
 ```text
 +------------------+---------------------------------------------------------------+
-|  [W] WorkSphere  |  Admin Overview            [Role: Admin]  [AP] Admin User  v  |
+|  [W] WorkSphere  |  Admin Overview            [ADMIN]  [XX] Full Name         v  |
 |                  +---------------------------------------------------------------+
-|  NAVIGATION      |                                                               |
-|  > Dashboard     |  +-------------+ +-------------+ +-------------+ +----------+ |
-|  • Kanban Board  |  | Total Users | | Active Proj | | Active Teams| | Task Done| |
-|                  |  |     48      | |     12      | |      6      | |   78%    | |
-|  ADMIN SCOPE     |  | +4 this mo  | | 3 near due  | | 100% active | | +6% wk   | |
-|  (Dashboard      |  +-------------+ +-------------+ +-------------+ +----------+ |
-|   anchor links)  |                                                               |
+|  NAVIGATION      |  +-------------+ +-------------+ +-------------+ +----------+ |
+|  > Dashboard     |  | Total Users | | Active Proj | | Active Teams| | Avg Prog | |
+|  • Kanban Board  |  |  (live DB)  | |  (live DB)  | |  (live DB)  | | (live DB)| |
+|                  |  +-------------+ +-------------+ +-------------+ +----------+ |
+|  ADMIN SCOPE     |                                                               |
 |  • Users & Roles |  +----------------------------------+ +---------------------+ |
-|  • All Projects  |  |  All Projects & Teams Overview   | |  Recent Platform    | |
-|  • Activity Log  |  |----------------------------------| |  Activity           | |
-|                  |  | Project       | Team   | Status  | |---------------------| |
-|  --------------  |  | Cloud Portal  | Core   | Active  | | • Priya created     | |
-|  [Switch Role]   |  | Mobile App v2 | Mobile | At Risk | |   task #104 (10m)   | |
-|  [Sign Out]      |  | Billing Sync  | FinOps | Active  | | • Role updated for  | |
-|                  |  | Design System | UX     | Done    | |   Rohan (1h ago)    | |
-|                  |  +----------------------------------+ | • New team "QA"     | |
-|                  |                                       |   added (3h ago)    | |
+|  • All Projects  |  | All Projects & Teams Overview    | | Recent Platform     | |
+|  • Activity Log  |  | [Refresh] [Create Project] [KB→] | | Activity            | |
+|                  |  | Project | Team | Mgr | Prog | St | | (Unavailable state: | |
+|  --------------  |  | ...live rows + [View] button...  | |  no backend API)    | |
+|  [XX] Full Name  |  +----------------------------------+ +---------------------+ |
+|  Job / Role      |                                                               |
+|  [Sign Out]      |  +----------------------------------+ +---------------------+ |
+|                  |  | User & Role Directory            | | System Information  | |
+|                  |  | [Refresh] [Create User]          | | (Unavailable state: | |
+|                  |  | [All][Admin][Manager][Employee]  | |  no diagnostics API)| |
+|                  |  | User | Title | Role▼ | St | Acts | +---------------------+ |
+|                  |  | ...[Eye Details][Act/Deact]...   |                         |
 |                  |  +----------------------------------+ +---------------------+ |
-|                  |  |  User & Role Directory           | |  System Information | |
-|                  |  |----------------------------------| |---------------------| |
-|                  |  | Name       | Role     | Status   | | Mode: Week 1 Demo   | |
-|                  |  | Priya S.   | Manager  | Active   | | API:  Spring Boot   | |
-|                  |  | Aarav M.   | Employee | Active   | | DB:   MySQL (Spec)  | |
-|                  |  | Rohan K.   | Admin    | Active   | | Storage: In-Memory  | |
-|                  |  +----------------------------------+ +---------------------+ |
+|                  |                                       | Teams Snapshot      | |
+|                  |  +----------------------------------+ | Live member counts  | |
+|                  |  | Teams & Membership               | | (click scrolls to   | |
+|                  |  | [Refresh] [Create Team]          | |  selected team)     | |
+|                  |  | Team List  | Selected Team Panel | +---------------------+ |
+|                  |  |  (live)    | • Team Manager [▼]  |                         |
+|                  |  |            |   [Assign/Chg/Rem]  |                         |
+|                  |  |            | • Add Member [▼][+] |                         |
+|                  |  |            | • Member list [Rem] |                         |
+|                  |  +----------------------------------+                         |
 +------------------+---------------------------------------------------------------+
 ```
 
-**Key Widgets:**
-- 4 top KPI cards (`Total Users`, `Active Projects`, `Active Teams`, `Task Completion Rate`).
-- Organization-wide Projects & Teams summary table with status badges.
-- User & Role Directory table highlighting Admin, Manager, and Employee distribution.
-- Chronological Platform Activity Feed & concise System Information card.
+- **Modals:** `CreateUserModal` (name, email, password 12–200 chars, role, optional job title), User Details modal (`GET /api/admin/users/{id}`), `CreateTeamModal` (name, optional description, optional active `MANAGER`), `CreateProjectModal`, `ProjectDetailModal`.
+- **Safety:** Current admin cannot deactivate their own account; changing a user's role or deactivating warns that active sessions are revoked.
 
 ---
 
-## 4. Manager Dashboard Wireframe
-
-**Purpose:** Enable managers to steer projects, monitor team performance, and oversee task flow.
+## 4. Manager Dashboard (`/dashboard/manager`)
 
 ```text
 +------------------+---------------------------------------------------------------+
-|  [W] WorkSphere  |  Manager Dashboard         [Role: Manager] [PS] Priya S.   v  |
+|  [W] WorkSphere  |  Manager Dashboard        [MANAGER] [XX] Full Name         v  |
 |                  +---------------------------------------------------------------+
-|  NAVIGATION      |  Good morning, Priya. Here is your project snapshot.          |
+|  NAVIGATION      |  Good morning, <FirstName>                 [View Kanban →]    |
 |  > Dashboard     |                                                               |
 |  • Kanban Board  |  +-------------+ +-------------+ +-------------+ +----------+ |
-|                  |  | My Projects | | Open Tasks  | | Overdue     | | Team Vel.| |
-|  MANAGER SCOPE   |  |      4      | |     23      | |      2      | |   84%    | |
-|  • Projects      |  | 1 at risk   | | 9 in prog   | | Needs focus | | On track | |
-|  • Team Perf.    |  +-------------+ +-------------+ +-------------+ +----------+ |
-|                  |                                                               |
-|  --------------  |  Active Projects                             [View Kanban ->] |
-|  [Switch Role]   |  +----------------------+ +----------------------+            |
-|  [Sign Out]      |  | Cloud Portal         | | Mobile App v2        |            |
-|                  |  | Lead: Priya · 5 mem  | | Lead: Priya · 4 mem  |            |
-|                  |  | [========--] 78%     | | [=====-----] 52%     |            |
-|                  |  | Due: Jan 15  [Active]| | Due: Jan 08 [At Risk]|            |
+|                  |  | Managed Proj| | Open Tasks  | | At-Risk Proj| | On-Time  | |
+|  MANAGER SCOPE   |  |  (live DB)  | |  (live DB)  | |  (live DB)  | |    —     | |
+|  • Active Proj.  |  +-------------+ +-------------+ +-------------+ +----------+ |
+|  • Team Perf.    |                                                               |
+|                  |  Active Projects        [Refresh] [Create Project] [Tasks →]  |
+|  --------------  |  +----------------------+ +----------------------+            |
+|  [XX] Full Name  |  | Live ProjectCard     | | Live ProjectCard     |            |
+|  Job / Role      |  | Team · Lead · Status | | Progress Bar · End   |            |
+|  [Sign Out]      |  | [View details →]     | | [View details →]     |            |
 |                  |  +----------------------+ +----------------------+            |
 |                  |                                                               |
 |                  |  +----------------------------------+ +---------------------+ |
-|                  |  |  Team Performance & Workload     | |  Recent Team Updates| |
-|                  |  |----------------------------------| |---------------------| |
-|                  |  | Member    | Done | Prog | Load   | | • Aarav moved task  | |
-|                  |  | Aarav M.  |  7   |  2   | Normal | |   to In Progress    | |
-|                  |  | Meera R.  |  5   |  4   | High   | | • Kabir completed   | |
-|                  |  | Kabir D.  |  8   |  1   | Normal | |   API schema doc    | |
+|                  |  | Team Task Distribution (live)    | | Recent Team Updates | |
+|                  |  | Assignee | Done | Prog | ToDo | T| | (Unavailable state: | |
+|                  |  | (computed from GET /api/tasks)   | |  no backend API)    | |
 |                  |  +----------------------------------+ +---------------------+ |
 +------------------+---------------------------------------------------------------+
 ```
 
-**Key Widgets:**
-- Manager KPI row (`Managed Projects`, `Open Tasks`, `Overdue`, `Team Completion %`).
-- Project overview cards with visual progress bars, member counts, due dates, and health badges.
-- Team Performance & Workload table showing per-member distribution.
-- Direct CTA to the Kanban Board for task oversight.
+- `Create Project` is enabled only when the manager owns at least one team.
+- `Team On-Time Rate` shows `—` (`Not tracked by backend yet`) because tasks have no completion-timestamp/SLA field.
 
 ---
 
-## 5. Employee Dashboard Wireframe
-
-**Purpose:** Give individual contributors immediate clarity on assigned projects, priorities, and deadlines.
+## 5. Employee Dashboard (`/dashboard/employee`)
 
 ```text
 +------------------+---------------------------------------------------------------+
-|  [W] WorkSphere  |  My Workspace            [Role: Employee]  [AM] Aarav M.   v  |
+|  [W] WorkSphere  |  My Workspace            [EMPLOYEE] [XX] Full Name         v  |
 |                  +---------------------------------------------------------------+
-|  NAVIGATION      |  Welcome back, Aarav. Focus on your top priorities today.     |
+|  NAVIGATION      |  Welcome back, <FirstName>                 [Open Kanban →]    |
 |  > Dashboard     |                                                               |
 |  • Kanban Board  |  +-------------+ +-------------+ +-------------+ +----------+ |
-|                  |  | My Projects | | To Do       | | In Progress | | Completed| |
-|  MY WORKSPACE    |  |      2      | |      3      | |      2      | |    9     | |
-|  • Assigned      |  | Active      | | 1 high prio | | On schedule | | This mo  | |
-|  • Deadlines     |  +-------------+ +-------------+ +-------------+ +----------+ |
-|                  |                                                               |
-|  --------------  |  +----------------------------------+ +---------------------+ |
-|  [Switch Role]   |  |  My Assigned Tasks               | |  Assigned Projects  | |
-|  [Sign Out]      |  |----------------------------------| |---------------------| |
-|                  |  | Task          | Prio | Due | St. | | Cloud Portal        | |
-|                  |  | Build Sidebar | HIGH | 12/28| IP | | Role: Frontend Dev  | |
-|                  |  | Auth Form UI  | MED  | 12/30| TD | | [=======---] 78%    | |
-|                  |  | Unit Tests    | LOW  | 01/04| DN | |---------------------| |
-|                  |  |               [Open Kanban ->]   | | Design System       | |
-|                  |  +----------------------------------+ | Role: Contributor   | |
-|                  |                                       | [=========-] 90%    | |
+|                  |  | Assigned Prj| | To Do       | | In Progress | | Completed| |
+|  EMPLOYEE SCOPE  |  |  (live DB)  | |  (live DB)  | |  (live DB)  | | (live DB)| |
+|  • Assigned Tasks|  +-------------+ +-------------+ +-------------+ +----------+ |
+|  • My Deadlines  |                                                               |
 |                  |  +----------------------------------+ +---------------------+ |
-|                  |  |  Personal Progress Summary       | |  Recent Activity    | |
-|                  |  |  [============---] 64% Complete  | | • You updated task  | |
-|                  |  |  Next deadline: Dec 28 (2 days)  | | • Manager commented | |
+|  --------------  |  | My Assigned Tasks  [Refresh]     | | Assigned Projects   | |
+|  [XX] Full Name  |  | [All][To Do][In Progress][Done]  | | [Refresh]           | |
+|  Job / Role      |  | Task | Priority | Due | St▼ |Eye | | Live ProjectCards   | |
+|  [Sign Out]      |  +----------------------------------+ | [View details →]    | |
+|                  |                                       +---------------------+ |
+|                  |  +----------------------------------+ +---------------------+ |
+|                  |  | Personal Progress Summary        | | My Recent Activity  | |
+|                  |  | Weighted % bar (live tasks)      | | (Unavailable state: | |
+|                  |  | Earliest open deadline (live)    | |  no backend API)    | |
 |                  |  +----------------------------------+ +---------------------+ |
 +------------------+---------------------------------------------------------------+
 ```
 
-**Key Widgets:**
-- Personal KPI row (`Assigned Projects`, `To Do`, `In Progress`, `Completed`).
-- Focused `My Assigned Tasks` table with priority badge, due date, and status indicator.
-- `Assigned Projects` sidebar card with progress bars.
-- Personal completion bar highlighting the next upcoming deadline.
+- Inline status dropdown updates via `PATCH /api/tasks/{id}/status`. Read-only `TaskDetailModal` and `ProjectDetailModal` open on click. No create/edit/delete controls.
 
 ---
 
-## 6. Kanban Board Reference (Shared Across Roles)
+## 6. Kanban Board (`/kanban`)
 
 ```text
-+-------------------------------------------------------------------------------+
-|  Kanban Task Board                          [Status: Static / Live API Badge] |
-|  +-----------------------+ +-----------------------+ +----------------------+ |
-|  | TO DO            (3)  | | IN PROGRESS      (2)  | | DONE            (3)  | |
-|  |-----------------------| |-----------------------| |----------------------| |
-|  | +-------------------+ | | +-------------------+ | | +------------------+ | |
-|  | | [HIGH]            | | | | [HIGH]            | | | | [LOW]            | | |
-|  | | Auth Form Valid.  | | | | Build Sidebar Nav | | | | ER Diagram Spec  | | |
-|  | | Inline email &    | | | | Responsive shell  | | | | Normalize MySQL  | | |
-|  | | pwd validation... | | | | for 3 user roles  | | | | schema & keys    | | |
-|  | | [AM] · Dec 30     | | | | [AM] · Dec 28     | | | | [PS] · Dec 23    | | |
-|  | | Status: To Do     | | | | Status: In Prog.  | | | | Status: Done     | | |
-|  | +-------------------+ | | +-------------------+ | | +------------------+ | |
-|  +-----------------------+ +-----------------------+ +----------------------+ |
-+-------------------------------------------------------------------------------+
++----------------------------------------------------------------------------------+
+|  [Search tasks/projects] [Priority▼] [Project▼] [Assignee▼] [Reset]              |
+|  [N Tasks] [Refresh] [New Task (ADMIN/MANAGER only)]                             |
++----------------------------------------------------------------------------------+
+|  +------------------------+ +------------------------+ +----------------------+  |
+|  | TO DO              (n) | | IN PROGRESS        (n) | | DONE             (n) |  |
+|  |------------------------| |------------------------| |----------------------|  |
+|  | +--------------------+ | | +--------------------+ | | +------------------+ |  |
+|  | | [PRIO] #id [Eye]   | | | | [PRIO] #id [Eye]   | | | | [PRIO] #id [Eye] | |  |
+|  | |    [Edit][Del]*    | | | |    [Edit][Del]*    | | | |    [Edit][Del]*  | |  |
+|  | | Title & Desc       | | | | Title & Desc       | | | | Title & Desc     | |  |
+|  | | Project name       | | | | Project name       | | | | Project name     | |  |
+|  | | [XX] Assignee  Due | | | | [XX] Assignee  Due | | | | [XX] Assignee Due| |  |
+|  | | Status: [Select ▼] | | | | Status: [Select ▼] | | | | Status:[Select ▼]| |  |
+|  | +--------------------+ | | +--------------------+ | | +------------------+ |  |
+|  +------------------------+ +------------------------+ +----------------------+  |
++----------------------------------------------------------------------------------+
 ```
 
-- On mobile (`< 768px`), columns stack vertically with clear column headers and task counts so cards remain readable without cramped horizontal scrolling.
-- The sidebar collapses into a slide-out mobile drawer opened from a hamburger button in the top header.
+`*` Edit and Delete buttons render only for `ADMIN` and `MANAGER`.
+- **Filters:** Project filter keyed by `projectId`; assignee filter keyed by `assignedToId` (with `UNASSIGNED` sentinel for `null`).
+- **Modals:** `CreateTaskModal` (handles both create and edit modes; loads active team members from `GET /api/teams/{teamId}/members`; keeps `projectId` immutable in edit mode) and `TaskDetailModal` (`GET /api/tasks/{id}`, shows creator, team ID, timestamps, and role-scoped Edit/Delete).
+- **States:** Loading spinner, explicit error banner + Retry (no fake fallback), empty state.
+
+---
+
+## 7. Future UI Concepts (Not Yet Implemented)
+
+- Drag-and-drop Kanban reordering.
+- Activity feed entries and audit log viewer.
+- Live system diagnostics panel.
+- Self-service password change / reset screens.
+- In-app confirmation modals replacing `window.confirm`.
+- Server-side pagination controls.

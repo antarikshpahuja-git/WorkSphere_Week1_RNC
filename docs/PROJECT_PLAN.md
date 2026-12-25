@@ -1,215 +1,107 @@
 # WorkSphere — Project Plan & Requirements Specification
 
-**Version:** 1.0 (Week 1 Internship Deliverable)  
-**Project Type:** Role-Based Project & Task Management SaaS Platform  
-**Status:** Day 1 — Planning & Foundation  
-**Target Stack:** React.js (Vite, Tailwind CSS, React Router, Axios) · Java Spring Boot (Maven, REST API) · MySQL (Schema Design)
+**Project Type:** Role-Based Project & Team Management Platform  
+**Status:** Full-Stack Implementation Complete (Pre-Deployment Hardening Pending)  
+**Stack:** React 18 (Vite 6, Tailwind CSS v4, React Router v6, Axios) · Java 26 / Spring Boot 4.2.1 (Spring Security, Spring Data JPA, Flyway, Maven) · PostgreSQL 17
 
 ---
 
 ## 1. Executive Summary
 
-**WorkSphere** is a modern, role-oriented project and task management web application designed to help organizations coordinate teams, manage projects, and track execution with clarity. Built as a Week 1 Full-Stack Development internship deliverable, WorkSphere pairs a clean, SaaS-grade frontend experience with a modular Spring Boot REST API and a normalized relational database blueprint.
-
-During Week 1, development follows a disciplined three-day delivery cycle focusing on architecture and planning (Day 1), responsive UI prototype with role-based dashboards and a Kanban board (Day 2), and a working Spring Boot Task REST API integrated with the frontend (Day 3).
+**WorkSphere** is a role-based project and team management platform enabling **Administrators**, **Managers**, and **Employees** to manage users, teams, projects, and tasks through authenticated, role-scoped dashboards and a live Kanban board backed by PostgreSQL.
 
 ---
 
-## 2. Problem Statement
+## 2. Problem Statement & Solution
 
-Small and mid-sized teams frequently rely on fragmented tools—spreadsheets, chat threads, emails, and ad-hoc documents—to track project deliverables and daily tasks. This fragmentation leads to:
+Fragmented tracking across spreadsheets, chat threads, and ad-hoc lists obscures project ownership, deadlines, and role boundaries. WorkSphere centralizes teams, projects, and tasks behind a single PostgreSQL-backed API with genuine backend authentication and role/ownership enforcement:
 
-- **Lack of visibility:** Managers struggle to see real-time project progress, overdue tasks, or team workload bottlenecks at a glance.
-- **Unclear ownership:** Tasks lack structured assignment, priority indicators, and due dates, resulting in missed deadlines and duplicated effort.
-- **Absence of role boundaries:** Administrators, managers, and individual contributors often see the same cluttered interface instead of views tailored to their responsibilities.
-- **Poor onboarding and scalability:** Ad-hoc tracking systems do not provide a consistent data model or audit trail as teams and projects grow.
-
----
-
-## 3. Proposed Solution
-
-**WorkSphere** solves these challenges by providing a centralized, role-based workspace where each stakeholder interacts with a focused, intuitive interface backed by a structured data model:
-
-- **Administrators** govern platform users, roles, teams, and organization-wide project visibility.
-- **Managers** create and oversee projects, allocate team members, assign prioritized tasks, and monitor delivery metrics.
-- **Employees** focus on their assigned projects and tasks, track deadlines, and update task progress through clear visual workflows including a Kanban board.
-
-> **Week 1 Prototype Note:** Authentication in Week 1 is simulated on the client side for rapid UI demonstration, and the initial Spring Boot REST API uses an in-memory task collection while the full MySQL schema is designed and documented for future persistence. Simulated flows are clearly separated and labeled from production-grade security implementations.
+- **Administrators** govern user accounts, roles, activation status, teams, team managers, team membership, and all projects/tasks.
+- **Managers** manage projects and tasks within teams assigned to them and inspect live task distribution per assignee.
+- **Employees** view projects containing their assigned tasks, track deadlines and weighted progress, and update task status.
 
 ---
 
-## 4. Project Objectives
+## 3. Verified Roles & Permissions Matrix
 
-### Primary Objectives (Week 1)
-1. **Establish strong engineering foundations:** Produce complete planning docs, architecture specifications, role wireframes, and a normalized ER diagram.
-2. **Deliver a SaaS-quality frontend prototype:** Build a responsive login experience, role-specific dashboards (Admin, Manager, Employee), and a clean three-column Kanban board (`To Do`, `In Progress`, `Done`).
-3. **Implement a clean REST API:** Build a Spring Boot backend exposing `GET /api/tasks` and `POST /api/tasks` with proper validation, HTTP status codes, and error handling.
-4. **Integrate and verify end-to-end:** Connect the React frontend to the Spring Boot API using Axios with graceful loading, empty, and error states, while preserving static prototype usability if the backend is offline.
-5. **Follow professional Git workflows:** Maintain clean commit history across six meaningful, atomic commits with thorough documentation and Postman testing evidence.
+All rules below match the actual Spring Security configuration, `@PreAuthorize` annotations, and service-layer checks.
 
-### Long-Term Objectives (Post-Week 1)
-1. Persist all entities (`users`, `roles`, `teams`, `projects`, `tasks`, `activity_logs`) in MySQL using Spring Data JPA and Flyway migrations.
-2. Replace simulated login with Spring Security, BCrypt password hashing, and JWT/session-based role-based access control (RBAC).
-3. Support full CRUD workflows, drag-and-drop Kanban state updates, comments, file attachments, and real-time notifications.
-
----
-
-## 5. User Roles & Permissions Matrix
-
-WorkSphere defines three core user roles:
-
-| Capability | Admin | Manager | Employee |
+| Capability | `ADMIN` | `MANAGER` | `EMPLOYEE` |
 | :--- | :---: | :---: | :---: |
-| Sign in to role-oriented dashboard | Yes | Yes | Yes |
-| View platform-wide KPIs & system summary | Yes | — | — |
-| Manage users and assign roles | Yes | — | — |
-| View all projects and teams across organization | Yes | — | — |
-| Monitor overall platform activity feed | Yes | Team scope | Personal scope |
-| Create and manage projects | View/Oversee | Yes | — |
-| Assign employees to projects | View/Oversee | Yes | — |
-| Create and assign tasks | View/Oversee | Yes | — |
-| Monitor project progress & team performance | Yes | Yes | — |
-| View assigned projects | Yes | Yes | Yes |
-| View assigned tasks on Kanban board | Yes | Yes | Yes |
-| Update own task status / progress | — | Yes | Yes |
-| View personal productivity dashboard | — | — | Yes |
+| Sign in / refresh / logout / `GET /api/auth/me` | Yes | Yes | Yes |
+| List / inspect users (`/api/admin/users`) | Yes | — | — |
+| Create users (`POST /api/admin/users`) | Yes | — | — |
+| Change user roles / activate or deactivate users | Yes *(last-admin & self-deactivate protected)* | — | — |
+| View teams and team members | All teams | Managed teams only | — |
+| Create teams | Yes | — | — |
+| Assign / change / remove team manager | Yes | — | — |
+| Add / remove active team members | Yes | — | — |
+| View projects | All projects | Projects in managed teams | Projects with ≥ 1 assigned task |
+| Create projects | Any team | Managed teams only | — |
+| List / view tasks | All tasks | Tasks in managed teams | Assigned tasks only |
+| Create / edit (`PUT`) / assign / unassign / delete tasks | Any project/team | Managed teams only | — |
+| Update task status (`PATCH /api/tasks/{id}/status`) | Any task | Managed teams only | Assigned tasks only |
 
-*Note: In the Week 1 prototype, permissions are demonstrated via role-specific dashboard views and simulated role selection/login.*
-
----
-
-## 6. Feature List
-
-### Day 1 — Foundation & Planning (Current Scope)
-- Project planning & requirements specification (`docs/PROJECT_PLAN.md`)
-- Architecture and folder blueprint (`docs/ARCHITECTURE.md`)
-- UI wireframes for Login, Admin, Manager, and Employee dashboards (`docs/WIREFRAMES.md`)
-- Relational database schema & ER diagram (`docs/DATABASE_DESIGN.md`)
-- Git repository initialization, `.gitignore`, initial `README.md`, and clean `frontend/` + `backend/` scaffolding
-
-### Day 2 — Frontend Prototype
-- **Authentication UI:** Responsive WorkSphere login page with branding, email & password fields, show/hide toggle, inline validation, and simulated role login notice.
-- **Role-Based Dashboards:**
-  - *Admin Dashboard:* Total users, active projects, active teams, task completion rate, platform activity log, user/role overview table, and project/team summary cards.
-  - *Manager Dashboard:* Managed projects count, team workload snapshot, overdue/at-risk alerts, active project progress cards, team performance overview, and quick link to Kanban board.
-  - *Employee Dashboard:* Personal assigned tasks summary, due soon highlights, assigned projects list, completion progress indicator, and personal task status tracker.
-- **Shared Navigation Shell:** Responsive collapsible sidebar, top header with page title, search bar placeholder/scope indicator, and user profile menu with sign-out.
-- **Static Kanban Board:** Three columns (`To Do`, `In Progress`, `Done`) displaying realistic task cards with title, description, assignee, priority badge, due date, and status indicator.
-- **Responsive Design:** Clean desktop, tablet, and mobile layouts adhering to a cohesive SaaS design system.
-
-### Day 3 — Backend REST API & Integration
-- **Spring Boot Application:** Maven project with layered packages (`controller`, `model`, `service`, `repository`, `config`).
-- **Task Model:** `id`, `title`, `description`, `assignedTo`, `priority`, `status`, `dueDate`.
-- **REST Endpoints:**
-  - `GET /api/tasks` — returns the list of tasks from an in-memory collection.
-  - `POST /api/tasks` — validates and creates a new task, returning `201 Created`.
-- **Error Handling & Validation:** Jakarta Bean Validation annotations, structured JSON error responses, appropriate HTTP status codes (`200`, `201`, `400`, `500`), and CORS configuration for the Vite dev server.
-- **Frontend Integration:** Axios service layer connecting the React frontend to `/api/tasks` with loading, empty, and error states plus graceful fallback to static prototype tasks if the API is unreachable.
-- **API Verification:** Postman testing of valid/invalid requests with documented examples and final `README.md`.
-
-### Future Scope (Out of Scope for Week 1)
-- MySQL persistence layer with Spring Data JPA & migrations
-- Real authentication/authorization (Spring Security + JWT + BCrypt)
-- Task update (`PUT`/`PATCH`), delete (`DELETE`), filtering, and pagination
-- Drag-and-drop Kanban reordering
-- Email/in-app notifications, comments, and file attachments
-- Automated CI/CD pipeline and containerization (Docker)
+*Note: There is no public self-registration and no `project_members` table. Task assignees must be active members of the project's owning team.*
 
 ---
 
-## 7. User Stories
+## 4. Implementation Status
 
-### Admin User Stories
-| ID | User Story | Acceptance Criteria | Priority |
-| :--- | :--- | :--- | :---: |
-| US-A1 | As an **Admin**, I want to view a platform-wide dashboard so that I can monitor overall organizational activity at a glance. | Dashboard displays total users, active projects, active teams, task completion stats, and a recent activity feed. | High |
-| US-A2 | As an **Admin**, I want to view and manage users and their assigned roles so that access aligns with job responsibilities. | User directory displays name, email, role, team, and status; Admin role controls are clearly represented in the UI/data model. | High |
-| US-A3 | As an **Admin**, I want to inspect all projects and teams across the organization so that I can identify resource imbalances. | Projects and teams summaries show lead/manager, member count, status, and completion progress. | Medium |
-| US-A4 | As an **Admin**, I want to review system-level information and recent audit events so that platform health stays transparent. | System summary card shows prototype environment status and chronological platform events. | Medium |
+### Implemented Features
+- **PostgreSQL 17 Persistence & Flyway V1:** 7 normalized tables (`roles`, `users`, `refresh_tokens`, `teams`, `team_members`, `projects`, `tasks`), canonical role seeding only, Hibernate `ddl-auto=validate`, `open-in-view=false`.
+- **Authentication & Session Security:**
+  - `BCryptPasswordEncoder(12)` login with generic `401` responses.
+  - Controlled one-time `ADMIN` provisioning via `AdminBootstrapRunner` and environment variables.
+  - In-memory HS256 JWT access tokens (`15m` default) verified against DB `is_active`, `token_version`, and role on every request.
+  - SHA-256-hashed opaque refresh tokens (`7d` default) in `HttpOnly` cookie with pessimistic-locked rotation, reuse detection, `token_version` revocation, and a bounded `5s` rotation grace window.
+  - Cross-tab refresh locking (`navigator.locks`) and per-tab single-flight deduplication (`restoreSessionOnce` + `authGeneration`).
+  - Explicit CSRF (`XSRF-TOKEN` / `X-XSRF-TOKEN`) on `/api/auth/refresh` and `/api/auth/logout`.
+- **Admin User Management:** List, view details, create, change role, and activate/deactivate users with session revocation and last-active-ADMIN/self-deactivation safeguards.
+- **Teams & Manager Assignment:** List/view teams and members, create teams, assign/change/remove team manager (`PATCH /api/teams/{id}/manager`), add/remove active team members with global `users → teams` lock ordering.
+- **Projects Management:** Role-scoped listing/details and creation (`ADMIN` and owning `MANAGER`) with case-insensitive uniqueness per team, `progress` (0–100), and date range validation.
+- **Tasks & Live Kanban Integration:** Full CRUD + dedicated status endpoint (`GET`, `GET /{id}`, `POST`, `PUT` immutable `projectId`, `PATCH /{id}/status`, `DELETE`), single optional active team-member assignee, live Kanban board (`To Do`, `In Progress`, `Done`) with search/priority/project/assignee filters, role-scoped UI, and create/edit/detail modals.
+- **Zero Frontend Mock Data:** All mock datasets removed; unavailable features display honest empty/unavailable states.
+- **Stage 5.7 Verification:** All 23 live PostgreSQL integration tests passed (`0` failures, `0` errors, `0` skipped); 100 rapid browser refreshes stayed authenticated; logout followed by immediate refresh stayed logged out; simultaneous two-tab reloads stayed authenticated.
 
-### Manager User Stories
-| ID | User Story | Acceptance Criteria | Priority |
-| :--- | :--- | :--- | :---: |
-| US-M1 | As a **Manager**, I want to oversee my active projects with progress indicators so that I can keep deliverables on schedule. | Manager dashboard displays project cards with completion percentage, deadline, status, and team size. | High |
-| US-M2 | As a **Manager**, I want to create and assign tasks with priority and due dates so that responsibilities are clear. | Task model and `POST /api/tasks` accept title, description, assignee, priority, status, and due date with validation. | High |
-| US-M3 | As a **Manager**, I want to monitor team performance and workload distribution so that I can prevent burnout and bottlenecks. | Dashboard shows task breakdown by status and member workload summary. | Medium |
-| US-M4 | As a **Manager**, I want to assign employees to projects so that every project has the right skills staffed. | Project-member assignment is captured in the relational schema and reflected in project views. | Medium |
+### Partially Implemented / Deferred Features
+- **Manager Team Performance:** Displays real per-assignee task counts (`Done`, `In Progress`, `To Do`, `Total`) from `GET /api/tasks`; on-time SLA rate and capacity/workload ratings are unavailable because `tasks` has no `completed_at` timestamp or capacity model.
+- **Production Packaging & Hardening (Stage 6.2+):** `Dockerfile`, Maven Wrapper (`mvnw`), `/actuator/health`, `server.forward-headers-strategy`, Hikari pool tuning, SPA rewrite rules, auth rate limiting, refresh-token pruning job, security headers (CSP/Referrer-Policy), cross-origin CSRF/cookie deployment strategy, React `ErrorBoundary`, and `react-router-dom` upgrade.
 
-### Employee User Stories
-| ID | User Story | Acceptance Criteria | Priority |
-| :--- | :--- | :--- | :---: |
-| US-E1 | As an **Employee**, I want to view my personal dashboard so that I immediately know what needs my attention today. | Employee dashboard highlights assigned tasks, due-soon items, completion metrics, and assigned projects. | High |
-| US-E2 | As an **Employee**, I want to browse tasks on a Kanban board grouped by status (`To Do`, `In Progress`, `Done`) so that I can understand workflow state visually. | Each card displays title, description, assignee, priority badge, due date, and status. | High |
-| US-E3 | As an **Employee**, I want to track and update task progress so that managers have accurate status visibility. | Status states are clearly modeled and documented; Week 1 shows static/API-backed task status views, with full update persistence planned post-Week 1. | Medium |
-| US-E4 | As an **Employee**, I want to sign in through a clean, responsive login screen so that I can access my workspace on desktop or mobile. | Login page validates inputs, toggles password visibility, adapts cleanly to mobile screens, and clearly labels prototype simulation. | High |
-
----
-
-## 8. Functional Requirements
-
-| ID | Category | Requirement | Week 1 Status |
-| :--- | :--- | :--- | :--- |
-| FR-01 | Auth UI | Provide a login interface with email, password, show/hide toggle, inline validation, and responsive styling. | Planned (Day 2) |
-| FR-02 | Auth Note | Clearly label simulated login as a Week 1 prototype rather than production authentication. | Planned (Day 2) |
-| FR-03 | Routing | Support clean client-side navigation between Login, role dashboards, and the Kanban board without broken routes. | Planned (Day 2) |
-| FR-04 | Admin View | Display organization-wide KPIs, user/role overview, teams/projects overview, and recent activity feed. | Planned (Day 2) |
-| FR-05 | Manager View | Display project statistics, active project cards, task distribution, and team performance summary. | Planned (Day 2) |
-| FR-06 | Employee View | Display personal KPIs, assigned projects, assigned tasks list, and upcoming deadlines. | Planned (Day 2) |
-| FR-07 | Kanban Board | Render tasks across three columns (`To Do`, `In Progress`, `Done`) with title, description, assignee, priority, due date, and status. | Planned (Day 2) |
-| FR-08 | Task Retrieval | Expose `GET /api/tasks` returning JSON array of tasks with HTTP `200 OK`. | Planned (Day 3) |
-| FR-09 | Task Creation | Expose `POST /api/tasks` accepting a validated task payload and returning the created task with HTTP `201 Created`. | Planned (Day 3) |
-| FR-10 | Validation | Reject invalid task payloads (e.g., blank title, invalid priority/status, malformed due date) with HTTP `400 Bad Request` and clear error messages. | Planned (Day 3) |
-| FR-11 | API Integration | Connect React frontend to Spring Boot API via Axios, handling loading, empty, and error states cleanly. | Planned (Day 3) |
-| FR-12 | Graceful Fallback | Keep the static Kanban prototype usable even when the backend server is unavailable, showing a clear status notice. | Planned (Day 3) |
-| FR-13 | DB Blueprint | Document a normalized MySQL ER diagram covering `roles`, `users`, `teams`, `projects`, `tasks`, and association tables. | Completed (Day 1) |
-| FR-14 | UI Wireframes | Document wireframes for Login, Admin, Manager, and Employee dashboards. | Completed (Day 1) |
+### Future Enhancements (Not Implemented)
+- Edit/delete endpoints for users, teams, and projects.
+- Self-service password reset / change-password endpoints.
+- Server-side pagination, sorting, and filtering query parameters.
+- Persistent activity/audit-log table and API.
+- System diagnostics endpoint.
+- Task comments, attachments, notifications, and drag-and-drop Kanban.
+- Automated frontend tests (Vitest / Playwright) and CI/CD pipeline.
 
 ---
 
-## 9. Non-Functional Requirements
+## 5. Functional Requirements Status
 
-| Category | Requirement | Target / Practice |
+| ID | Requirement | Status |
 | :--- | :--- | :--- |
-| **Usability** | Intuitive SaaS navigation, strong visual hierarchy, consistent spacing, accessible contrast ratios (WCAG AA target). | Role-oriented layouts with clear status/priority badges and zero dead controls. |
-| **Responsiveness** | Seamless layout across desktop (`>= 1280px`), tablet (`768px–1279px`), and mobile (`< 768px`). | Fluid CSS grid/flexbox via Tailwind CSS with collapsible mobile navigation drawer. |
-| **Performance** | Fast page loads and snappy REST responses for prototype dataset. | Vite optimized bundling; API response time `< 200ms` locally for in-memory operations. |
-| **Maintainability** | Modular components, layered backend packages, clear naming, minimal dependencies. | React functional components + reusable UI primitives; Spring `controller → service → model` separation. |
-| **Reliability** | Predictable behavior under empty data or backend downtime. | Global exception handler on backend; frontend loading/empty/error states with fallback dataset. |
-| **Security** | Safe repository hygiene and honest prototype boundaries. | No secrets/credentials in Git; input validation on API; strict CORS allow-list; `.env` ignored. |
-| **Portability** | Reproducible local setup on Windows/macOS/Linux. | Standard `npm` and Maven (`mvn`) workflows with documented commands and versions. |
-| **Scalability** | Clean path from Week 1 prototype to full relational platform. | Repository/service boundary allows swapping in-memory storage for MySQL/JPA without rewriting controllers. |
+| FR-01 | Responsive email/password login UI with validation and password toggle | **Implemented** |
+| FR-02 | Spring Security + BCrypt + JWT + refresh cookie + CSRF auth service | **Implemented** |
+| FR-03 | Protected routes, `RoleGuard`, `/unauthorized`, and auth loading gate | **Implemented** |
+| FR-04 | Admin user provisioning, role updates, activation/deactivation | **Implemented** |
+| FR-05 | Team creation, manager assignment, and active member management | **Implemented** |
+| FR-06 | Role-scoped project listing, details, and creation | **Implemented** |
+| FR-07 | Full PostgreSQL Task CRUD (`GET`, `GET /{id}`, `POST`, `PUT`, `PATCH /status`, `DELETE`) | **Implemented** |
+| FR-08 | Live 3-column Kanban board with filters and role-appropriate actions | **Implemented** |
+| FR-09 | PostgreSQL 17 + Flyway V1 schema (`7` tables) | **Implemented** |
+| FR-10 | Activity feed / audit log API | **Future** |
+| FR-11 | Server-side pagination & task completion SLA tracking | **Future** |
+| FR-12 | Production deployment packaging, rate limiting & health checks | **Planned (Stage 6.2+)** |
 
 ---
 
-## 10. Technology Stack
+## 6. Non-Functional Requirements
 
-| Layer | Technology | Rationale |
-| :--- | :--- | :--- |
-| **Frontend Framework** | React.js (JavaScript) | Component-based architecture ideal for reusable dashboard cards and Kanban UI. |
-| **Build Tool** | Vite | Fast dev server startup, instant HMR, and clean production bundling. |
-| **Styling** | Tailwind CSS | Utility-first styling for consistent design tokens, spacing, and responsive layouts. |
-| **Routing** | React Router | Standard client-side routing for Login, role dashboards, and Kanban views. |
-| **HTTP Client** | Axios | Clean promise-based API communication with interceptors and structured error handling. |
-| **Backend Framework** | Java + Spring Boot (Spring Web) | Enterprise-standard REST API development with clean layered architecture. |
-| **Build & Dependency Mgr** | Apache Maven | Standard, deterministic Java project build and dependency management. |
-| **Database (Designed)** | MySQL | Reliable relational DBMS suited for structured entities (`users`, `roles`, `projects`, `teams`, `tasks`). |
-| **Week 1 API Storage** | In-Memory Collection | Permitted by assignment scope to focus Week 1 on REST design and validation before persistence. |
-| **Tooling** | VS Code, Node.js/npm, JDK, Postman, Git/GitHub | Industry-standard local development, API verification, and version control stack. |
-
----
-
-## 11. Three-Day Delivery Schedule
-
-| Phase | Focus Area | Planned Git Commits | Status |
-| :--- | :--- | :--- | :--- |
-| **Day 1** | Planning, architecture, wireframes, ER diagram, repo setup | 1. `docs: add WorkSphere project planning and requirements`<br>2. `chore: initialize frontend and backend project structure` | **In Progress** |
-| **Day 2** | Responsive login UI, role-based dashboards, static Kanban board | 3. `feat: implement responsive WorkSphere login and dashboard UI`<br>4. `feat: add role-based dashboard layouts and Kanban task board` | Pending |
-| **Day 3** | Spring Boot Task REST API, Postman tests, Axios integration, final docs | 5. `feat: implement Spring Boot task REST API`<br>6. `docs: finalize setup instructions and API documentation` | Pending |
-
----
-
-## 12. Security & Scope Disclaimer
-
-1. **Simulated Authentication (Week 1):** The login screen demonstrates UX and role-based routing using client-side state only. It does **not** perform cryptographic password verification, issue real tokens, or enforce server-side authorization. Real authentication requires Spring Security + BCrypt + JWT/HTTPS in subsequent weeks.
-2. **In-Memory Data Storage (Week 1):** Task records created via `POST /api/tasks` live in memory and reset when the Spring Boot server restarts. Persistent storage is specified in `docs/DATABASE_DESIGN.md` for future implementation.
-3. **No Secrets Committed:** No passwords, API keys, tokens, or `.env` files are stored in source control.
+- **Security:** Stateless JWT auth, BCrypt(12), SHA-256 refresh hashes, CSRF on cookie auth endpoints, strict CORS allow-list, parameterized JPQL (SQLi-safe), generic `401` responses, `.env*` and logs excluded via `.gitignore`.
+- **Reliability:** Pessimistic row locking with global `users → teams → projects → tasks` ordering, 5s refresh rotation grace window, cross-tab Web Locks, structured `ApiError` JSON responses.
+- **Responsiveness:** Desktop (`>= 1024px`) persistent sidebar and mobile drawer layout using Tailwind CSS v4.
+- **Maintainability:** Layered backend architecture, reusable React components/modals, validated DTOs, zero mock fallbacks.
+- **Zero-Cost Constraint:** Built exclusively with free/open-source tooling (PostgreSQL 17, Spring Boot, React, Vite, Maven, npm).
