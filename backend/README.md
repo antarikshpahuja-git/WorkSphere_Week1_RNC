@@ -19,7 +19,7 @@ See [.env.example](.env.example) for a safe placeholder template. **Never commit
 
 | Variable | Required | Default | Purpose |
 | :--- | :---: | :--- | :--- |
-| `DB_URL` | **Yes** | — | PostgreSQL JDBC URL (`jdbc:postgresql://localhost:5432/worksphere`) |
+| `DB_URL` | **Yes** | — | PostgreSQL JDBC URL (local: `jdbc:postgresql://localhost:5432/worksphere`; **hosted PostgreSQL must include `?sslmode=require`**) |
 | `DB_USERNAME` | **Yes** | — | Database login username |
 | `DB_PASSWORD` | **Yes** | — | Database login password |
 | `JWT_SECRET` | **Yes** | — | Base64-encoded CSPRNG key (≥ 32 bytes / 256 bits) |
@@ -32,6 +32,17 @@ See [.env.example](.env.example) for a safe placeholder template. **Never commit
 | `APP_BOOTSTRAP_ADMIN_EMAIL` | First boot | `""` | Initial Admin email (ignored once any `ADMIN` exists) |
 | `APP_BOOTSTRAP_ADMIN_PASSWORD` | First boot | `""` | Initial Admin password (≥ 12 chars); unset after first startup |
 | `APP_BOOTSTRAP_ADMIN_NAME` | No | `WorkSphere Administrator` | Initial Admin display name |
+| `PORT` | No | `8080` | HTTP server port (set automatically by Render/PaaS) |
+| `TOMCAT_THREADS_MAX` | No | `25` | Max Tomcat worker threads (tuned for 512 MB containers; lower concurrency ceiling than default `200`) |
+| `DB_POOL_MAX_SIZE` / `DB_POOL_MIN_IDLE` | No | `5` / `1` | HikariCP connection pool sizing |
+| `DB_POOL_CONNECTION_TIMEOUT_MS` | No | `30000` | HikariCP connection acquisition timeout (ms) |
+| `APP_RATE_LIMIT_ENABLED` | No | `true` | Toggle single-instance auth rate limiter (`429 Too Many Requests`) |
+| `APP_RATE_LIMIT_LOGIN_MAX` / `APP_RATE_LIMIT_LOGIN_WINDOW_SECONDS` | No | `10` / `60` | Fixed-window limit for `POST /api/auth/login` per remote address |
+| `APP_RATE_LIMIT_REFRESH_MAX` / `APP_RATE_LIMIT_REFRESH_WINDOW_SECONDS` | No | `30` / `60` | Fixed-window limit for `POST /api/auth/refresh` per remote address |
+| `APP_RATE_LIMIT_MAX_BUCKETS` | No | `10000` | Maximum concurrent in-memory rate-limit buckets before failing closed |
+| `REFRESH_TOKEN_CLEANUP_ENABLED` | No | `true` | Toggle scheduled refresh-token pruning |
+| `REFRESH_TOKEN_CLEANUP_CRON` | No | `0 0 */6 * * *` | Cron expression for expired/long-revoked token cleanup |
+| `REFRESH_TOKEN_REVOKED_RETENTION_SECONDS` | No | `86400` | Minimum retention before revoked rows can be deleted (never `< reuse-grace-seconds`) |
 
 ---
 
@@ -60,7 +71,8 @@ The API listens on `http://localhost:8080`.
 - **CSRF:** `CookieCsrfTokenRepository.withHttpOnlyFalse()` (`XSRF-TOKEN` cookie at `Path=/`) + `CsrfTokenRequestAttributeHandler`. Enforced strictly on `POST /api/auth/refresh` and `POST /api/auth/logout` via `X-XSRF-TOKEN` header. Ignored on `POST /api/auth/login` (explicit credentials) and Bearer-authenticated resource endpoints (`/api/admin/**`, `/api/teams/**`, `/api/projects/**`, `/api/tasks/**`).
 - **CORS:** Configured in `CorsConfig` with explicit origins, `allowCredentials(true)`, methods `GET,POST,PUT,PATCH,DELETE,OPTIONS`, headers `Authorization,Content-Type,Accept,X-XSRF-TOKEN`, exposed header `Location`.
 - **Global Lock Ordering:** Consistent pessimistic locking order across services (`users → teams → projects → tasks`) with outer-join-free `FOR UPDATE` queries for PostgreSQL compatibility.
-- **Error Responses:** `GlobalExceptionHandler`, `RestAuthEntryPoint`, and `RestAccessDeniedHandler` return structured `ApiError` JSON (`timestamp`, `status`, `error`, `message`, `path`, `fieldErrors`) for `400`, `401`, `403`, `404`, `409`, and `500` without leaking stack traces.
+- **Rate Limiting, Headers & Health:** `AuthRateLimitFilter` applies bounded single-instance fixed-window rate limiting (`429` + `Retry-After`) to `POST /api/auth/login` and `POST /api/auth/refresh` using `request.getRemoteAddr()` only. Security headers include `Content-Security-Policy` (allowing Google Fonts), `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy`. Only `GET /actuator/health`, `GET /actuator/health/liveness` (`livenessState` only — **no DB query**, recommended for Render health checks so Neon Free can scale to zero), and `GET /actuator/health/readiness` (`readinessState,db` — verifies PostgreSQL connectivity) are exposed publicly with `show-details=never`.
+- **Error Responses:** `GlobalExceptionHandler`, `RestAuthEntryPoint`, and `RestAccessDeniedHandler` return structured `ApiError` JSON (`timestamp`, `status`, `error`, `message`, `path`, `fieldErrors`) for `400` (including type mismatches), `401`, `403`, `404`, `405` (with `Allow` header), `409` (including constraint violations without leaking SQL details), `429`, and `500` without leaking stack traces.
 
 ---
 
@@ -169,7 +181,7 @@ Allowed enum values:
 mvn clean test
 
 # Live PostgreSQL integration suite (requires DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET)
-mvn test "-Dtest=PostgresPersistenceTest,AuthIntegrationTest,AdminUserIntegrationTest,TeamIntegrationTest,ProjectIntegrationTest,TaskIntegrationTest"
+mvn test "-Dtest=PostgresPersistenceTest,AuthIntegrationTest,AdminUserIntegrationTest,TeamIntegrationTest,ProjectIntegrationTest,TaskIntegrationTest,RefreshTokenCleanupIntegrationTest"
 ```
 
 Import [../docs/WorkSphere_API.postman_collection.json](../docs/WorkSphere_API.postman_collection.json) into Postman for manual endpoint verification.
@@ -178,5 +190,8 @@ Import [../docs/WorkSphere_API.postman_collection.json](../docs/WorkSphere_API.p
 
 ## Operational Notes
 
-- **Not yet configured for public production:** No `Dockerfile` or Maven Wrapper (`mvnw`), no `spring-boot-starter-actuator` health endpoint, no `server.forward-headers-strategy`, no rate limiting on auth endpoints, no Hikari pool tuning, no refresh-token pruning job, and no pagination on list endpoints.
+- **Container Packaging:** Multi-stage `backend/Dockerfile` (`maven:3.9-eclipse-temurin-26` → `eclipse-temurin:26-jre`, non-root user, `-Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -Xss512k`, and `TOMCAT_THREADS_MAX=25`) and `backend/.dockerignore` are included for Docker-based deployment (set Render **Root Directory** to `backend`). Memory/thread limits trade peak concurrency for headroom inside a `512 MB` container and can be overridden via environment variables on larger plans. `server.forward-headers-strategy=framework` honors trusted proxy forwarded headers.
+- **Render Health Probe:** Configure Render's HTTP health check against **`/actuator/health/liveness`** (does not query PostgreSQL, allowing Neon Free to sleep when idle). Use `/actuator/health/readiness` when verifying PostgreSQL connectivity.
+- **Refresh-Token Cleanup:** `RefreshTokenCleanupService` runs on a configurable cron outside the `test` profile to prune expired rows and tokens revoked strictly longer than `max(revoked-retention-seconds, reuse-grace-seconds)`. Active, unexpired tokens are never deleted.
+- **Not yet implemented / external checks:** No Maven Wrapper (`mvnw`), no pagination on list endpoints, no distributed/multi-instance rate limiter (single-instance in-memory only; note behind a reverse proxy multiple users may share a proxy egress IP unless edge rate limiting is enabled), and Docker build requires verification in an environment with Docker installed.
 - **No edit/delete endpoints exist** for users, teams, or projects; no activity-log, system-info, or task `completedAt`/SLA endpoints exist.

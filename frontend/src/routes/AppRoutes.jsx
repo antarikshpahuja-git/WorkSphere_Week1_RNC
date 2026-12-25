@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +12,13 @@ import KanbanBoardPage from '../pages/KanbanBoardPage';
 import Logo from '../components/Logo';
 
 function AuthLoadingScreen() {
+  const [slowWake, setSlowWake] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlowWake(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
       <Logo variant="light" size="lg" subtitle="Project & Task Management" />
@@ -18,6 +26,11 @@ function AuthLoadingScreen() {
         <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
         <span>Verifying session...</span>
       </div>
+      {slowWake && (
+        <p className="mt-2 max-w-xs text-center text-xs text-slate-500">
+          Waking up the server — the first request after idle may take up to a minute.
+        </p>
+      )}
     </div>
   );
 }

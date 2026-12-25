@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   Eye,
@@ -28,6 +28,16 @@ export default function LoginPage() {
   const [touched, setTouched] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [slowWake, setSlowWake] = useState(false);
+
+  useEffect(() => {
+    if (!submitting) {
+      setSlowWake(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSlowWake(true), 4000);
+    return () => clearTimeout(timer);
+  }, [submitting]);
 
   if (isAuthenticated && user?.dashboardPath) {
     return <Navigate to={user.dashboardPath} replace />;
@@ -293,6 +303,12 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            {submitting && slowWake && (
+              <p className="text-center text-xs text-slate-500">
+                Waking up the server — the first sign-in after idle may take up to a minute.
+              </p>
+            )}
           </form>
 
           <p className="mt-6 text-center text-xs text-slate-400">

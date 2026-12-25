@@ -1,0 +1,30 @@
+# Build artifacts
+target/
+*.jar
+*.war
+
+# Logs
+startup.log
+*.log
+
+# Environment & secrets
+.env
+.env*
+!.env.example
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Git metadata
+.git/
+.gitignore
+.gitattributes
+
+# Documentation not needed inside image
+*.md

@@ -10,7 +10,26 @@ import axios from 'axios';
  * - CSRF token is read explicitly from the XSRF-TOKEN cookie and attached as X-XSRF-TOKEN
  *   on cookie-authenticated endpoints (/auth/refresh, /auth/logout).
  */
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+/**
+ * Resolves the API base URL without falling back to localhost in production builds.
+ * - Explicit VITE_API_BASE_URL always wins (trailing slashes stripped).
+ * - Production builds default to same-origin '/api' (served via Cloudflare Pages Function proxy).
+ * - Local development defaults to 'http://localhost:8080/api'.
+ */
+const DEFAULT_API_BASE_URL = import.meta.env.PROD ? '/api' : 'http://localhost:8080/api';
+
+export function resolveApiBaseUrl(configuredUrl = import.meta.env.VITE_API_BASE_URL) {
+  const configured = typeof configuredUrl === 'string'
+    ? configuredUrl.trim().replace(/\/+$/, '')
+    : '';
+  return configured || DEFAULT_API_BASE_URL;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
+
+// Allow extended wait for initial cold-start wake-up on free-tier hosting (no infinite retries).
+export const AUTH_WAKE_TIMEOUT_MS = 70000;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
 
 const CSRF_COOKIE_NAME = 'XSRF-TOKEN';
 const CSRF_HEADER_NAME = 'X-XSRF-TOKEN';
@@ -23,7 +42,7 @@ const DEFAULT_HEADERS = {
 // Bare Axios instance for authentication lifecycle calls so they never recurse through 401 interceptors.
 const authClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 8000,
+  timeout: AUTH_WAKE_TIMEOUT_MS,
   withCredentials: true,
   headers: DEFAULT_HEADERS,
 });
@@ -31,7 +50,7 @@ const authClient = axios.create({
 // Shared API instance for authenticated resource calls.
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 8000,
+  timeout: DEFAULT_REQUEST_TIMEOUT_MS,
   withCredentials: true,
   headers: DEFAULT_HEADERS,
 });
@@ -429,12 +448,28 @@ export function extractApiError(error) {
     };
   }
 
+  const isTimeout =
+    error?.code === 'ECONNABORTED' ||
+    String(error?.message || '').toLowerCase().includes('timeout');
+
+  if (isTimeout) {
+    return {
+      message:
+        'The server took too long to respond. If WorkSphere was waking up from idle, please wait a moment and try again.',
+      fieldErrors: {},
+      status: null,
+      isNetworkError: true,
+      isTimeout: true,
+    };
+  }
+
   return {
     message:
-      'Unable to reach the WorkSphere backend API. Verify the Spring Boot server is running and reachable.',
+      'Unable to reach the WorkSphere backend API. Verify the service is running and reachable.',
     fieldErrors: {},
     status: null,
     isNetworkError: true,
+    isTimeout: false,
   };
 }
 

@@ -90,4 +90,10 @@ Frontend route guards are strictly for navigation UX; Spring Security and servic
   - `ADMIN` / `MANAGER`: create, edit (project immutable), update status, delete (with confirmation), and inspect task details.
   - `EMPLOYEE`: view details and update status of assigned tasks only (create/edit/delete hidden).
 - **Honest unavailable states:** Activity feeds (`Recent Platform Activity`, `Recent Team Updates`, `My Recent Activity`), Admin `System Information`, and Manager `Team On-Time Rate` display clear unavailable states because no corresponding backend endpoints or completion-timestamp fields exist.
-- **Note on production hosting:** `VITE_API_BASE_URL` defaults to `http://localhost:8080/api` when unset; always configure it explicitly (or proxy `/api/*` same-origin) in production. No SPA rewrite config (`vercel.json` / `_redirects`) or React `ErrorBoundary` is present yet.
+- **Production hosting & proxy configuration:**
+  - In production builds (`import.meta.env.PROD`), `resolveApiBaseUrl()` in `src/services/api.js` defaults to same-origin `/api` (never silently falls back to `localhost`). Local dev continues to default to `http://localhost:8080/api`.
+  - `public/_redirects` configures SPA deep-link fallback (`/* /index.html 200`) and `public/_headers` applies CSP (preserving Google Fonts), `Referrer-Policy`, `Permissions-Policy`, `X-Content-Type-Options`, and `X-Frame-Options` on Cloudflare Pages.
+  - `functions/api/[[path]].js` proxies `/api/*` to the server-side `BACKEND_ORIGIN` environment variable, forwarding allowlisted auth/CSRF headers and preserving multiple `Set-Cookie` headers independently via `Headers.getSetCookie()`.
+  - `authClient` uses a `70s` wake timeout for cold-start resilience (normal API calls use `15s`); `AuthLoadingScreen` and `LoginPage` show a delayed wake message after `4s` without infinite retries.
+  - Top-level `ErrorBoundary` in `src/components/ErrorBoundary.jsx` provides a clean recovery UI without exposing internal stack traces.
+- **Note on `react-router-dom`:** `6.30.6` remains installed (see Phase 2A audit: the 4 advisories in `npm audit` do not affect this client-only `BrowserRouter` SPA with allowlisted internal routes; upgrade to `7.x` in a dedicated migration task with E2E routing tests).

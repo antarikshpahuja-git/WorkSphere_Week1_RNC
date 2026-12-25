@@ -148,7 +148,7 @@ Copy placeholders from [backend/.env.example](backend/.env.example) into your lo
 
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `DB_URL` | **Yes** | — | JDBC URL (e.g. `jdbc:postgresql://localhost:5432/worksphere`) |
+| `DB_URL` | **Yes** | — | JDBC URL (local: `jdbc:postgresql://localhost:5432/worksphere`; **hosted PostgreSQL must include `?sslmode=require`**) |
 | `DB_USERNAME` | **Yes** | — | PostgreSQL login username |
 | `DB_PASSWORD` | **Yes** | — | PostgreSQL login password |
 | `JWT_SECRET` | **Yes** | — | Base64-encoded random key (≥ 32 bytes / 256 bits) |
@@ -201,8 +201,8 @@ Detailed payloads, status codes, and rules are documented in [backend/README.md]
 cd backend
 mvn clean test
 
-# Run the 6 live PostgreSQL integration test classes explicitly
-mvn test "-Dtest=PostgresPersistenceTest,AuthIntegrationTest,AdminUserIntegrationTest,TeamIntegrationTest,ProjectIntegrationTest,TaskIntegrationTest"
+# Run the 7 live PostgreSQL integration test classes explicitly
+mvn test "-Dtest=PostgresPersistenceTest,AuthIntegrationTest,AdminUserIntegrationTest,TeamIntegrationTest,ProjectIntegrationTest,TaskIntegrationTest,RefreshTokenCleanupIntegrationTest"
 
 # Frontend production build
 cd ..\frontend
@@ -229,6 +229,7 @@ Verified Stage 5.7 evidence: all **23** PostgreSQL integration tests passed (`0`
 
 ## Current Limitations & Deployment Status
 
-- **Not yet deployed to production:** Pre-deployment audit (Stage 6.0) identified production prerequisites not yet configured: same-origin `/api/*` reverse proxy or cross-origin CSRF token delivery, `SameSite` cookie policy for cross-site hosting, `Dockerfile`/Maven Wrapper (and Java 26 PaaS runtime check), SPA rewrite rules, `/actuator/health`, `server.forward-headers-strategy`, Hikari pool tuning, auth rate limiting, refresh-token pruning, React `ErrorBoundary`, and upgrading `react-router-dom` (advisories flagged by `npm audit`).
+- **Production-readiness packaging completed (Phase 2A/2B), pending cloud provisioning & live verification:** Added `backend/Dockerfile` (Java 26, explicit `worksphere-backend-*.jar` check, non-root user, `-Xmx256m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -Xss512k`, `TOMCAT_THREADS_MAX=25`), `backend/.dockerignore`, Spring Boot Actuator (`/actuator/health`, `/actuator/health/liveness` for Render probes without DB ping, `/actuator/health/readiness` with `db`, details hidden), `server.forward-headers-strategy=framework`, Hikari pool tuning (`5`/`1`), single-instance auth rate limiting (`429`), `400`/`405`/`409` exception handlers, scheduled expired/long-revoked refresh-token cleanup, CSP/`Referrer-Policy`/`Permissions-Policy` headers, Cloudflare Pages `public/_redirects` + `public/_headers` + `functions/api/[[path]].js` same-origin proxy, production `/api` URL resolution, cold-start timeout handling (`70s` auth / `15s` API), and a top-level React `ErrorBoundary`.
+- **Remaining before/during live deployment:** Provision Neon Free Postgres, Render Free Web Service, and Cloudflare Pages (with `BACKEND_ORIGIN` set); run Docker build in a Docker-capable environment; verify live Cloudflare Pages Functions `Set-Cookie` forwarding and Render cold-start timing; consider edge rate limiting (Cloudflare/WAF) since backend rate limiting is single-instance and proxy egress IPs may be shared; plan a dedicated `react-router-dom` `7.x` migration (current `6.30.6` advisories are not exploitable in this client-only `BrowserRouter` SPA with allowlisted internal routes).
 - **Missing backend capabilities (not faked in UI):** No server-side pagination/search query params, no edit/delete endpoints for users/teams/projects, no self-service password reset, no activity/audit-log API, no system diagnostics API, and no task `completedAt` / SLA tracking.
 - **No frontend automated test suite** is installed (`npm run build` validates bundling only).
