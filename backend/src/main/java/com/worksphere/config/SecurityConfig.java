@@ -60,6 +60,10 @@ public class SecurityConfig {
             @Value("${app.security.rate-limit.login.window-seconds:60}") long loginWindowSeconds,
             @Value("${app.security.rate-limit.refresh.max-requests:30}") int refreshMaxRequests,
             @Value("${app.security.rate-limit.refresh.window-seconds:60}") long refreshWindowSeconds,
+            @Value("${app.security.rate-limit.forgot-password.max-requests:5}") int forgotMaxRequests,
+            @Value("${app.security.rate-limit.forgot-password.window-seconds:60}") long forgotWindowSeconds,
+            @Value("${app.security.rate-limit.reset-password.max-requests:10}") int resetMaxRequests,
+            @Value("${app.security.rate-limit.reset-password.window-seconds:60}") long resetWindowSeconds,
             @Value("${app.security.rate-limit.max-buckets:10000}") int maxBuckets
     ) {
         return new AuthRateLimitFilter(
@@ -68,6 +72,10 @@ public class SecurityConfig {
                 loginWindowSeconds,
                 refreshMaxRequests,
                 refreshWindowSeconds,
+                forgotMaxRequests,
+                forgotWindowSeconds,
+                resetMaxRequests,
+                resetWindowSeconds,
                 maxBuckets,
                 Clock.systemUTC()
         );
@@ -132,10 +140,12 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfTokenRepository)
                         .csrfTokenRequestHandler(requestHandler)
                         // Enforce CSRF strictly on cookie-authenticated auth endpoints (/refresh, /logout).
-                        // /login authenticates via explicit JSON credentials, not ambient cookies.
+                        // /login, /forgot-password, and /reset-password do not authenticate via ambient cookies.
                         // Resource endpoints authenticate exclusively via Authorization: Bearer JWT headers.
                         .ignoringRequestMatchers(
                                 "/api/auth/login",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
                                 "/api/tasks/**",
                                 "/api/admin/**",
                                 "/api/teams/**",
@@ -150,7 +160,11 @@ public class SecurityConfig {
                                 "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/login",
+                                "/api/auth/refresh",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         // Admin-only user management & system administration

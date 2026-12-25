@@ -133,6 +133,36 @@ class AuthRateLimitFilterTest {
     }
 
     @Test
+    void forgotAndResetPasswordEndpointsAreIndependentlyRateLimited() throws Exception {
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-25T10:00:00Z"));
+        AuthRateLimitFilter filter = new AuthRateLimitFilter(true, 10, 60, 10, 60, 2, 60, 3, 60, 100, clock);
+        FilterChain chain = mock(FilterChain.class);
+
+        MockHttpServletResponse f1 = new MockHttpServletResponse();
+        MockHttpServletResponse f2 = new MockHttpServletResponse();
+        MockHttpServletResponse f3 = new MockHttpServletResponse();
+        filter.doFilter(postRequest("/api/auth/forgot-password", "203.0.113.55"), f1, chain);
+        filter.doFilter(postRequest("/api/auth/forgot-password", "203.0.113.55"), f2, chain);
+        filter.doFilter(postRequest("/api/auth/forgot-password", "203.0.113.55"), f3, chain);
+        assertThat(f1.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(f2.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(f3.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+
+        MockHttpServletResponse r1 = new MockHttpServletResponse();
+        MockHttpServletResponse r2 = new MockHttpServletResponse();
+        MockHttpServletResponse r3 = new MockHttpServletResponse();
+        MockHttpServletResponse r4 = new MockHttpServletResponse();
+        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r1, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r2, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r3, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r4, chain);
+        assertThat(r1.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(r2.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(r3.getStatus()).isEqualTo(HttpStatus.OK.value());
+        assertThat(r4.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS.value());
+    }
+
+    @Test
     void rejectsNonPositiveConfiguration() {
         assertThatThrownBy(() -> new AuthRateLimitFilter(true, 0, 60, 10, 60, 100, Clock.systemUTC()))
                 .isInstanceOf(IllegalArgumentException.class);

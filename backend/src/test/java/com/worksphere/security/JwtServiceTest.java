@@ -69,10 +69,12 @@ class JwtServiceTest {
         String token = jwtService.generateAccessToken(sampleUser(RoleName.EMPLOYEE, 0));
 
         String[] parts = token.split("\\.");
-        char last = parts[2].charAt(parts[2].length() - 1);
-        parts[2] = parts[2].substring(0, parts[2].length() - 1) + (last == 'a' ? 'b' : 'a');
+        byte[] sigBytes = Base64.getUrlDecoder().decode(parts[2]);
+        sigBytes[0] ^= 0x01; // Flip a bit inside the actual 32-byte signature (avoids unused Base64URL trailing bits)
+        parts[2] = Base64.getUrlEncoder().withoutPadding().encodeToString(sigBytes);
         String tampered = String.join(".", parts);
 
+        assertThat(tampered).isNotEqualTo(token);
         assertThat(jwtService.verifyAndParse(tampered)).isEmpty();
     }
 

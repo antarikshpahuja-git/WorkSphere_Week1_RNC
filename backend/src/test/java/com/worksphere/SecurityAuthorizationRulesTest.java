@@ -115,4 +115,18 @@ class SecurityAuthorizationRulesTest {
         mockMvc.perform(get("/actuator/health/unknown"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void forgotAndResetPasswordEndpointsBypassAuthAndCsrf() throws Exception {
+        mockMvc.perform(post("/api/auth/forgot-password"))
+                .andExpect(result -> {
+                    int code = result.getResponse().getStatus();
+                    org.assertj.core.api.Assertions.assertThat(code).isNotIn(401, 403);
+                });
+        mockMvc.perform(post("/api/auth/reset-password"))
+                .andExpect(result -> {
+                    int code = result.getResponse().getStatus();
+                    org.assertj.core.api.Assertions.assertThat(code).isNotIn(401, 403);
+                });
+    }
 }

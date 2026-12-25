@@ -1,10 +1,13 @@
 package com.worksphere.controller;
 
 import com.worksphere.dto.AuthResponse;
+import com.worksphere.dto.ForgotPasswordRequest;
 import com.worksphere.dto.LoginRequest;
+import com.worksphere.dto.ResetPasswordRequest;
 import com.worksphere.dto.UserProfileResponse;
 import com.worksphere.security.AuthenticatedUser;
 import com.worksphere.service.AuthService;
+import com.worksphere.service.PasswordResetService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,17 +34,20 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
     private final String refreshCookieName;
     private final boolean cookieSecure;
     private final String cookieSameSite;
 
     public AuthController(
             AuthService authService,
+            PasswordResetService passwordResetService,
             @Value("${app.cookie.refresh-name:worksphere_refresh}") String refreshCookieName,
             @Value("${app.cookie.secure:true}") boolean cookieSecure,
             @Value("${app.cookie.same-site:Lax}") String cookieSameSite
     ) {
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
         this.refreshCookieName = refreshCookieName;
         this.cookieSecure = cookieSecure;
         this.cookieSameSite = cookieSameSite;
@@ -107,6 +113,24 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<UserProfileResponse> me(@AuthenticationPrincipal AuthenticatedUser authenticatedUser) {
         return ResponseEntity.ok(authService.getCurrentUserProfile(authenticatedUser.getId()));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request
+    ) {
+        String message = passwordResetService.requestPasswordReset(request.email());
+        return ResponseEntity.ok(Map.of("message", message));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request
+    ) {
+        passwordResetService.resetPassword(request.token(), request.newPassword());
+        return ResponseEntity.ok(Map.of(
+                "message", "Your password has been reset successfully. You can now sign in with your new password."
+        ));
     }
 
     private ResponseCookie buildRefreshCookie(String value, Duration maxAge) {

@@ -112,7 +112,9 @@ function isAuthEndpoint(url = '') {
     url.includes('/auth/login') ||
     url.includes('/auth/refresh') ||
     url.includes('/auth/logout') ||
-    url.includes('/auth/csrf')
+    url.includes('/auth/csrf') ||
+    url.includes('/auth/forgot-password') ||
+    url.includes('/auth/reset-password')
   );
 }
 
@@ -313,6 +315,21 @@ export async function logoutApi() {
 
 export async function fetchCurrentUser() {
   const response = await api.get('/auth/me');
+  return response.data;
+}
+
+export async function forgotPasswordApi(email) {
+  const response = await authClient.post('/auth/forgot-password', {
+    email: String(email || '').trim(),
+  });
+  return response.data;
+}
+
+export async function resetPasswordApi({ token, newPassword }) {
+  const response = await authClient.post('/auth/reset-password', {
+    token: String(token || '').trim(),
+    newPassword,
+  });
   return response.data;
 }
 
