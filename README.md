@@ -24,14 +24,15 @@ It provides dedicated dashboards and permissions for **Administrators, Managers 
 6. [System Architecture](#system-architecture)
 7. [Authentication & Security](#authentication--security)
 8. [Password Recovery](#password-recovery)
-9. [Database Architecture](#database-architecture)
-10. [Project Structure](#project-structure)
-11. [Local Development Setup](#local-development-setup)
-12. [Environment Configuration](#environment-configuration)
-13. [API Overview](#api-overview)
-14. [Testing & Verification](#testing--verification)
-15. [Deployment Architecture](#deployment-architecture)
-16. [Current Scope & Limitations](#current-scope--limitations)
+9. [Dynamic Project Progress](#dynamic-project-progress)
+10. [Database Architecture](#database-architecture)
+11. [Project Structure](#project-structure)
+12. [Local Development Setup](#local-development-setup)
+13. [Environment Configuration](#environment-configuration)
+14. [API Overview](#api-overview)
+15. [Testing & Verification](#testing--verification)
+16. [Deployment Architecture](#deployment-architecture)
+17. [Current Scope & Limitations](#current-scope--limitations)
 
 ---
 
@@ -143,6 +144,13 @@ Additional capabilities:
 - Rate-limited reset requests.
 - Existing refresh-session revocation after successful password reset.
 - WorkSphere-branded transactional email delivery.
+
+### 7. Dynamic Project Progress
+
+- Automatically derived from associated task statuses (`DONE`, `IN_PROGRESS`, `TODO`).
+- Updates live whenever tasks are created, edited, moved between statuses or deleted.
+- Calculated centrally on the backend with a single grouped aggregate query (no N+1 queries).
+- Reflected consistently across Admin, Manager and Employee project progress indicators.
 
 ---
 
@@ -331,6 +339,35 @@ Sensitive credentials are never committed to the repository.
 
 ---
 
+## Dynamic Project Progress
+
+Project completion progress is calculated dynamically on the backend from actual associated task statuses rather than relying on a manually maintained percentage.
+
+### Formula
+
+```text
+Progress = round(((DONE + 0.5 * IN_PROGRESS) / TOTAL_TASKS) * 100)
+```
+
+| Task Status | Contribution |
+|---|---|
+| `DONE` | `100%` (`1.0`) |
+| `IN_PROGRESS` | `50%` (`0.5`) |
+| `TODO` | `0%` (`0.0`) |
+| No tasks (`TOTAL_TASKS = 0`) | `0%` |
+
+### Implementation Details
+
+- Calculated centrally in `ProjectService` for `listProjects()` and `getProject()`, and returned in `ProjectResponse.progress`.
+- Newly created projects start with zero tasks and report `0%`.
+- Uses a single grouped JPQL aggregate query (`TaskJpaRepository.countTasksByProjectIdsAndStatus`) across all requested project IDs — no N+1 query pattern is introduced.
+- Automatically reflects task creation, edits, status transitions and deletions on every read with no risk of stale cached values.
+- Consumed uniformly by all existing UI progress indicators: Admin Dashboard Average Progress KPI and project overview table, Manager and Employee project cards, and the Project Detail modal.
+- Required **no** additional Flyway migration; the existing `projects.progress` column remains in place without schema changes.
+- The obsolete manual **Progress (%)** input field was removed from `CreateProjectModal.jsx`.
+
+---
+
 ## Database Architecture
 
 WorkSphere uses PostgreSQL for persistent application data.
@@ -371,7 +408,13 @@ See [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) for the database design.
 WorkSphere/
 │
 ├── frontend/
+│   ├── functions/
+│   │   └── api/
+│   │       └── [[path]].js
 │   ├── public/
+│   │   ├── _headers
+│   │   ├── _redirects
+│   │   └── favicon.svg
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── admin/
@@ -387,6 +430,7 @@ WorkSphere/
 │   │   └── utils/
 │   ├── .env.example
 │   ├── package.json
+│   ├── README.md
 │   └── vite.config.js
 │
 ├── backend/
@@ -410,7 +454,8 @@ WorkSphere/
 │   ├── maven-settings.xml
 │   ├── .dockerignore
 │   ├── .env.example
-│   └── pom.xml
+│   ├── pom.xml
+│   └── README.md
 │
 ├── docs/
 │   ├── ARCHITECTURE.md
@@ -556,13 +601,14 @@ The frontend uses the local backend API by default.
 
 For hosted PostgreSQL, include `?sslmode=require` in the JDBC URL when required by the provider.
 
-### Frontend
+### Frontend / Edge Proxy
 
-| Variable | Purpose |
-|---|---|
-| `VITE_API_BASE_URL` | Backend API base URL; defaults to the local API |
+| Variable | Environment | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | Optional build-time | Backend API base URL; defaults to same-origin `/api` in production builds and `http://localhost:8080/api` in local development |
+| `BACKEND_ORIGIN` | Cloudflare Pages server-side | Render backend origin (`https://worksphere-backend-mybu.onrender.com`) used by `functions/api/[[path]].js` |
 
-Example:
+Local development example:
 
 ```text
 VITE_API_BASE_URL=http://localhost:8080/api
@@ -574,7 +620,7 @@ Never commit actual database passwords, JWT secrets, Brevo keys or other credent
 
 ## API Overview
 
-Base path:
+Base path (28 endpoints total):
 
 ```text
 /api
@@ -614,9 +660,9 @@ Base path:
 
 ### Projects — `/api/projects`
 
-- `GET /` — List accessible projects.
-- `GET /{id}` — Get project details.
-- `POST /` — Create project.
+- `GET /` — List accessible projects (with dynamically computed `progress`).
+- `GET /{id}` — Get project details (with dynamically computed `progress`).
+- `POST /` — Create project (initial dynamic `progress` is `0%`).
 
 ### Tasks — `/api/tasks`
 
@@ -673,23 +719,29 @@ From `backend/`:
 docker build -t worksphere-backend:local .
 ```
 
-### Verified Results
+### Verified Results (December 26, 2026)
 
-The following results were verified locally on December 26, 2026:
+#### Local Automated Test & Build Results
 
 | Verification | Result |
 |---|---|
-| Complete backend test suite | 123 passed, 0 failed, 0 errors, 0 skipped |
-| PostgreSQL integration tests | 29 passed, 0 failed, 0 errors, 0 skipped |
-| Brevo email service tests | 9 passed |
-| Password reset service tests | 8 passed |
-| Frontend validation tests | 3 passed |
-| Frontend production build | Passed |
-| Docker build with Google Maven mirror | Passed |
-| Production password-reset email delivery | Verified |
-| Production password-reset and Admin login | Verified |
+| Complete backend test suite (`mvn test`) | 127 run, 127 passed, 0 failed, 0 errors, 0 skipped |
+| PostgreSQL `ProjectIntegrationTest` | 4/4 passed against local PostgreSQL 17 |
+| `ProjectServiceTest` | 7/7 passed |
+| Frontend password-reset validation tests | 3/3 passed |
+| Frontend production build (`npm run build`) | Passed |
+| Docker build (Google Asia-Pacific Maven Central mirror) | Passed |
 
-These results describe the verified local test run and the production smoke tests, not a continuously running CI pipeline.
+#### Production Smoke-Test Results
+
+| Smoke Test | Result |
+|---|---|
+| Forgot Password email delivery via Brevo HTTPS API | Verified |
+| Password reset flow completion | Verified |
+| Admin login using the newly reset password | Verified |
+| Dynamic project progress (task toggled `IN_PROGRESS` → `DONE` and reverted) | Verified |
+
+These results reflect the verified December 26, 2026 local test runs and live production smoke tests, not a continuously running CI pipeline.
 
 ---
 
