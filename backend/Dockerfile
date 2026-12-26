@@ -5,14 +5,14 @@ FROM maven:3.9-eclipse-temurin-26 AS builder
 
 WORKDIR /build
 
-# Copy pom.xml first to leverage Docker layer caching for Maven dependencies
+# Copy pom.xml and Maven mirror settings first to leverage Docker layer caching
 # (omit -q so dependency resolution issues remain diagnosable in build logs)
-COPY pom.xml .
-RUN mvn -B dependency:go-offline
+COPY pom.xml maven-settings.xml ./
+RUN mvn -B -s /build/maven-settings.xml dependency:go-offline
 
 # Copy application source and package (tests are run outside Docker image build)
 COPY src ./src
-RUN mvn -B -DskipTests package \
+RUN mvn -B -s /build/maven-settings.xml -DskipTests package \
     && jar_count="$(find target -maxdepth 1 -type f -name 'worksphere-backend-*.jar' ! -name '*.original' | wc -l)" \
     && test "$jar_count" -eq 1 \
     && mv target/worksphere-backend-*.jar target/app.jar
