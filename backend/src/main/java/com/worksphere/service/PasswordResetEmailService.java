@@ -1,56 +1,102 @@
 package com.worksphere.service;
 
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
-import org.springframework.mail.MailException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
 
 /**
- * Sends branded WorkSphere password-reset emails via configurable SMTP.
+ * Sends branded WorkSphere password-reset emails via Brevo's HTTPS transactional email API
+ * (POST https://api.brevo.com/v3/smtp/email).
  *
  * Security notes:
+ * - Uses HTTPS instead of outbound SMTP ports (which are blocked on Render Free).
  * - Constructs reset links strictly from APP_PUBLIC_FRONTEND_URL (never from incoming Host headers).
- * - Never logs recipient email addresses, reset tokens, or SMTP credentials.
- * - Fails gracefully when SMTP is not configured so application startup and API responses remain safe.
+ * - Never logs API keys, recipient email addresses, reset tokens, or raw error response bodies.
+ * - Fails gracefully when Brevo is unconfigured or returns errors so API responses stay generic.
  */
 @Service
 @Profile("!test")
 public class PasswordResetEmailService {
 
+    public static final String DEFAULT_BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+    private static final String BREVO_API_KEY_HEADER = "api-key";
+    private static final Duration HTTP_CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration HTTP_READ_TIMEOUT = Duration.ofSeconds(10);
+
     private static final Logger log = LoggerFactory.getLogger(PasswordResetEmailService.class);
 
-    private final ObjectProvider<JavaMailSender> mailSenderProvider;
-    private final String mailHost;
-    private final String mailFrom;
+    private final RestClient restClient;
+    private final String brevoApiUrl;
+    private final String apiKey;
+    private final String senderEmail;
+    private final String senderName;
     private final String publicFrontendUrl;
 
     @Autowired
     public PasswordResetEmailService(
-            ObjectProvider<JavaMailSender> mailSenderProvider,
-            @Value("${spring.mail.host:}") String mailHost,
-            @Value("${app.mail.from:}") String mailFrom,
+            @Value("${app.mail.brevo.api-url:" + DEFAULT_BREVO_API_URL + "}") String brevoApiUrl,
+            @Value("${app.mail.brevo.api-key:}") String apiKey,
+            @Value("${app.mail.brevo.sender-email:}") String senderEmail,
+            @Value("${app.mail.brevo.sender-name:WorkSphere}") String senderName,
             @Value("${app.public-frontend-url:http://localhost:5173}") String publicFrontendUrl
     ) {
-        this.mailSenderProvider = mailSenderProvider;
-        this.mailHost = mailHost == null ? "" : mailHost.trim();
-        this.mailFrom = mailFrom == null ? "" : mailFrom.trim();
-        this.publicFrontendUrl = validateFrontendUrl(publicFrontendUrl);
+        this(
+                buildDefaultRestClient(),
+                brevoApiUrl,
+                apiKey,
+                senderEmail,
+                senderName,
+                publicFrontendUrl
+        );
     }
 
-    public boolean isSmtpConfigured() {
-        return !mailHost.isEmpty() && !mailFrom.isEmpty() && mailSenderProvider.getIfAvailable() != null;
+    PasswordResetEmailService(
+            RestClient restClient,
+            String brevoApiUrl,
+            String apiKey,
+            String senderEmail,
+            String senderName,
+            String publicFrontendUrl
+    ) {
+        this.restClient = restClient;
+        this.brevoApiUrl = validateHttpsUrl(brevoApiUrl, "BREVO_API_URL");
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.senderEmail = senderEmail == null ? "" : senderEmail.trim();
+        String trimmedSenderName = senderName == null ? "" : senderName.trim();
+        this.senderName = trimmedSenderName.isEmpty() ? "WorkSphere" : trimmedSenderName;
+        this.publicFrontendUrl = validateHttpsUrl(publicFrontendUrl, "APP_PUBLIC_FRONTEND_URL");
+    }
+
+    private static RestClient buildDefaultRestClient() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(HTTP_CONNECT_TIMEOUT)
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(HTTP_READ_TIMEOUT);
+        return RestClient.builder()
+                .requestFactory(requestFactory)
+                .build();
+    }
+
+    public boolean isEmailConfigured() {
+        return !apiKey.isEmpty() && !senderEmail.isEmpty() && !senderName.isEmpty();
     }
 
     public String buildResetLink(String rawToken) {
@@ -64,10 +110,18 @@ public class PasswordResetEmailService {
             String rawToken,
             long expiryMinutes
     ) {
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null || mailHost.isEmpty() || mailFrom.isEmpty()) {
-            log.warn("Password reset email was not sent because SMTP configuration (MAIL_HOST, MAIL_FROM) is incomplete.");
-            return;
+        sendAndCaptureMessageId(recipientEmail, recipientName, rawToken, expiryMinutes);
+    }
+
+    Optional<String> sendAndCaptureMessageId(
+            String recipientEmail,
+            String recipientName,
+            String rawToken,
+            long expiryMinutes
+    ) {
+        if (!isEmailConfigured()) {
+            log.warn("Password reset email was not sent because Brevo configuration (BREVO_API_KEY, BREVO_SENDER_EMAIL) is incomplete.");
+            return Optional.empty();
         }
 
         String resetLink = buildResetLink(rawToken);
@@ -75,41 +129,77 @@ public class PasswordResetEmailService {
         String plainText = buildPlainTextBody(greetingName, resetLink, expiryMinutes);
         String htmlBody = buildHtmlBody(greetingName, resetLink, expiryMinutes);
 
+        BrevoEmailRequest payload = new BrevoEmailRequest(
+                new BrevoSender(senderName, senderEmail),
+                List.of(new BrevoRecipient(recipientEmail, greetingName)),
+                "Reset your WorkSphere password",
+                htmlBody,
+                plainText
+        );
+
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-            helper.setFrom(mailFrom);
-            helper.setTo(recipientEmail);
-            helper.setSubject("Reset your WorkSphere password");
-            helper.setText(plainText, htmlBody);
-            mailSender.send(message);
-            log.info("Password reset email dispatched via SMTP.");
-        } catch (MessagingException | MailException ex) {
-            // Do not log recipient email, reset token, or raw SMTP auth details
-            log.warn("Failed to deliver password reset email via SMTP ({}).", ex.getClass().getSimpleName());
+            BrevoEmailResponse response = restClient.post()
+                    .uri(brevoApiUrl)
+                    .header(BREVO_API_KEY_HEADER, apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(BrevoEmailResponse.class);
+
+            String messageId = (response != null && response.messageId() != null && !response.messageId().isBlank())
+                    ? response.messageId().trim()
+                    : null;
+
+            if (messageId != null) {
+                log.info("Password reset email dispatched via Brevo (messageId={}).", messageId);
+                return Optional.of(messageId);
+            }
+            log.info("Password reset email dispatched via Brevo.");
+            return Optional.empty();
+        } catch (RestClientResponseException ex) {
+            int status = ex.getStatusCode().value();
+            // Never log response body, API key, recipient email, or reset token
+            if (status == 401 || status == 403) {
+                log.warn("Brevo email delivery failed: authentication rejected (HTTP {}). Verify BREVO_API_KEY.", status);
+            } else if (status == 429) {
+                log.warn("Brevo email delivery rate-limited (HTTP 429).");
+            } else if (status >= 500) {
+                log.warn("Brevo email service error (HTTP {}).", status);
+            } else {
+                log.warn("Brevo email request rejected (HTTP {}).", status);
+            }
+            return Optional.empty();
+        } catch (ResourceAccessException ex) {
+            String causeType = ex.getCause() != null ? ex.getCause().getClass().getSimpleName() : ex.getClass().getSimpleName();
+            log.warn("Brevo email delivery failed due to network/timeout error ({}).", causeType);
+            return Optional.empty();
+        } catch (RestClientException ex) {
+            log.warn("Brevo email delivery failed unexpectedly ({}).", ex.getClass().getSimpleName());
+            return Optional.empty();
         }
     }
 
-    private static String validateFrontendUrl(String rawUrl) {
+    private static String validateHttpsUrl(String rawUrl, String envName) {
         if (rawUrl == null || rawUrl.isBlank()) {
-            throw new IllegalStateException("APP_PUBLIC_FRONTEND_URL must not be blank.");
+            throw new IllegalStateException(envName + " must not be blank.");
         }
         String normalized = rawUrl.trim().replaceAll("/+$", "");
         URI uri;
         try {
             uri = URI.create(normalized);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("APP_PUBLIC_FRONTEND_URL is not a valid URL.", ex);
+            throw new IllegalStateException(envName + " is not a valid URL.", ex);
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
         String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
         boolean isLocalHttp = "http".equals(scheme) && ("localhost".equals(host) || "127.0.0.1".equals(host));
 
         if (!"https".equals(scheme) && !isLocalHttp) {
-            throw new IllegalStateException("APP_PUBLIC_FRONTEND_URL must use https:// (or http://localhost for local development).");
+            throw new IllegalStateException(envName + " must use https:// (or http://localhost for local development).");
         }
         if (host.isEmpty() || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalStateException("APP_PUBLIC_FRONTEND_URL must be a clean base URL without credentials, query, or fragment.");
+            throw new IllegalStateException(envName + " must be a clean URL without credentials, query, or fragment.");
         }
         return normalized;
     }
@@ -185,5 +275,23 @@ public class PasswordResetEmailService {
                 .replace(">", "&gt;")
                 .replace("\"", "&quot;")
                 .replace("'", "&#39;");
+    }
+
+    record BrevoSender(String name, String email) {
+    }
+
+    record BrevoRecipient(String email, String name) {
+    }
+
+    record BrevoEmailRequest(
+            BrevoSender sender,
+            List<BrevoRecipient> to,
+            String subject,
+            String htmlContent,
+            String textContent
+    ) {
+    }
+
+    record BrevoEmailResponse(String messageId) {
     }
 }
