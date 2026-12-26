@@ -11,6 +11,7 @@ import com.worksphere.entity.UserEntity;
 import com.worksphere.exception.BadRequestException;
 import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
+import com.worksphere.model.TaskStatus;
 import com.worksphere.repository.ProjectRepository;
 import com.worksphere.repository.TaskJpaRepository;
 import com.worksphere.repository.TeamRepository;
@@ -30,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -212,5 +214,105 @@ class ProjectServiceTest {
                 new CreateProjectRequest(10L, "Race", null, null, 10, null, null),
                 new AuthenticatedUser(admin)
         )).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void calculateWeightedProgressHandlesAllStatusCombinationsAndRounding() {
+        assertThat(ProjectService.calculateWeightedProgress(0, 0, 0)).isEqualTo(0);   // No tasks
+        assertThat(ProjectService.calculateWeightedProgress(0, 0, 4)).isEqualTo(0);   // All TODO
+        assertThat(ProjectService.calculateWeightedProgress(0, 3, 0)).isEqualTo(50);  // All IN_PROGRESS
+        assertThat(ProjectService.calculateWeightedProgress(3, 0, 0)).isEqualTo(100); // All DONE
+        assertThat(ProjectService.calculateWeightedProgress(1, 1, 1)).isEqualTo(50);  // (1 + 0.5) / 3 = 50%
+        assertThat(ProjectService.calculateWeightedProgress(1, 1, 2)).isEqualTo(38);  // (1.5 / 4) * 100 = 37.5 -> 38%
+        assertThat(ProjectService.calculateWeightedProgress(1, 0, 2)).isEqualTo(33);  // (1 / 3) * 100 = 33.33 -> 33%
+    }
+
+    @Test
+    void listProjectsComputesIndependentProgressInSingleAggregateQuery() {
+        ProjectRepository projectRepo = mock(ProjectRepository.class);
+        TaskJpaRepository taskRepo = mock(TaskJpaRepository.class);
+
+        UserEntity admin = user(1L, "Admin", RoleName.ADMIN);
+        TeamEntity team = team(10L, "Core", null);
+
+        ProjectEntity pNoTasks = project(101L, "Empty Project", team);
+        ProjectEntity pAllTodo = project(102L, "All Todo", team);
+        ProjectEntity pAllInProgress = project(103L, "All InProgress", team);
+        ProjectEntity pAllDone = project(104L, "All Done", team);
+        ProjectEntity pMixed = project(105L, "Mixed", team);
+
+        when(projectRepo.findAllWithTeamOrderByIdAsc())
+                .thenReturn(List.of(pNoTasks, pAllTodo, pAllInProgress, pAllDone, pMixed));
+
+        when(taskRepo.countTasksByProjectIdsAndStatus(List.of(101L, 102L, 103L, 104L, 105L)))
+                .thenReturn(List.of(
+                        statusCount(102L, TaskStatus.TODO, 3),
+                        statusCount(103L, TaskStatus.IN_PROGRESS, 2),
+                        statusCount(104L, TaskStatus.DONE, 4),
+                        statusCount(105L, TaskStatus.DONE, 1),
+                        statusCount(105L, TaskStatus.IN_PROGRESS, 1),
+                        statusCount(105L, TaskStatus.TODO, 2)
+                ));
+
+        ProjectService service = new ProjectService(projectRepo, mock(TeamRepository.class), taskRepo);
+
+        List<ProjectResponse> results = service.listProjects(new AuthenticatedUser(admin));
+
+        assertThat(results).extracting(ProjectResponse::id, ProjectResponse::progress)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(101L, 0),
+                        org.assertj.core.groups.Tuple.tuple(102L, 0),
+                        org.assertj.core.groups.Tuple.tuple(103L, 50),
+                        org.assertj.core.groups.Tuple.tuple(104L, 100),
+                        org.assertj.core.groups.Tuple.tuple(105L, 38)
+                );
+
+        // Exactly ONE aggregate query for all 5 projects (no N+1)
+        verify(taskRepo, times(1)).countTasksByProjectIdsAndStatus(List.of(101L, 102L, 103L, 104L, 105L));
+    }
+
+    @Test
+    void getProjectOverridesStaticProgressColumnWithComputedTaskProgress() {
+        ProjectRepository projectRepo = mock(ProjectRepository.class);
+        TaskJpaRepository taskRepo = mock(TaskJpaRepository.class);
+
+        UserEntity admin = user(1L, "Admin", RoleName.ADMIN);
+        TeamEntity team = team(10L, "Core", null);
+        ProjectEntity proj = project(105L, "Mixed", team);
+        proj.setProgress(0); // static DB column is still 0
+
+        when(projectRepo.findByIdWithTeam(105L)).thenReturn(Optional.of(proj));
+        when(taskRepo.countTasksByProjectIdsAndStatus(List.of(105L))).thenReturn(List.of(
+                statusCount(105L, TaskStatus.DONE, 1),
+                statusCount(105L, TaskStatus.IN_PROGRESS, 1),
+                statusCount(105L, TaskStatus.TODO, 1)
+        ));
+
+        ProjectService service = new ProjectService(projectRepo, mock(TeamRepository.class), taskRepo);
+        ProjectResponse response = service.getProject(105L, new AuthenticatedUser(admin));
+
+        assertThat(response.progress()).isEqualTo(50);
+        verify(taskRepo, times(1)).countTasksByProjectIdsAndStatus(List.of(105L));
+    }
+
+    private static TaskJpaRepository.ProjectTaskStatusCount statusCount(
+            Long projectId, TaskStatus status, long count
+    ) {
+        return new TaskJpaRepository.ProjectTaskStatusCount() {
+            @Override
+            public Long getProjectId() {
+                return projectId;
+            }
+
+            @Override
+            public TaskStatus getStatus() {
+                return status;
+            }
+
+            @Override
+            public long getTaskCount() {
+                return count;
+            }
+        };
     }
 }

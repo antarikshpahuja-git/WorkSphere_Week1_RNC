@@ -28,6 +28,10 @@ public record ProjectResponse(
         Instant updatedAt
 ) {
     public static ProjectResponse from(ProjectEntity project) {
+        return from(project, project.getProgress());
+    }
+
+    public static ProjectResponse from(ProjectEntity project, int computedProgress) {
         TeamEntity team = project.getTeam();
         UserEntity manager = team.getManager();
         return new ProjectResponse(
@@ -39,7 +43,7 @@ public record ProjectResponse(
                 manager != null ? manager.getId() : null,
                 manager != null ? manager.getFullName() : null,
                 project.getStatus(),
-                project.getProgress(),
+                computedProgress,
                 project.getStartDate(),
                 project.getEndDate(),
                 project.getCreatedAt(),

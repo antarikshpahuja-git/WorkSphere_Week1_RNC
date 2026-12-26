@@ -35,7 +35,9 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -306,5 +308,82 @@ class ProjectIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"teamId\":" + teamA.getId() + ",\"name\":\"Unauthorized\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    private Long createTaskViaApi(String token, Long projectId, String title, String status) throws Exception {
+        String body = """
+                {"projectId":%d,"title":"%s","description":"Progress IT","priority":"MEDIUM","status":"%s","dueDate":"2027-02-20"}
+                """.formatted(projectId, title, status);
+        MvcResult res = mockMvc.perform(post("/api/tasks")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String json = res.getResponse().getContentAsString();
+        String marker = "\"id\":";
+        int start = json.indexOf(marker) + marker.length();
+        int end = start;
+        while (end < json.length() && Character.isDigit(json.charAt(end))) {
+            end++;
+        }
+        Long id = Long.parseLong(json.substring(start, end));
+        createdTaskIds.add(id);
+        return id;
+    }
+
+    @Test
+    void dynamicProjectProgressReflectsTaskLifecycleIndependentlyPerProject() throws Exception {
+        String mgrAToken = loginToken(managerA.getEmail());
+
+        Long projAId = createProjectViaApi(mgrAToken, teamA.getId(), "Progress Alpha");
+        Long projBId = createProjectViaApi(mgrAToken, teamA.getId(), "Progress Beta");
+
+        // No tasks -> 0%
+        mockMvc.perform(get("/api/projects/" + projAId).header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.progress").value(0));
+
+        // Add 1 TODO + 1 IN_PROGRESS + 1 DONE to projA -> (1 + 0.5) / 3 = 50%
+        Long todoTaskId = createTaskViaApi(mgrAToken, projAId, "Task Todo", "TODO");
+        createTaskViaApi(mgrAToken, projAId, "Task In Progress", "IN_PROGRESS");
+        createTaskViaApi(mgrAToken, projAId, "Task Done", "DONE");
+
+        // Add 1 DONE to projB -> 100% (independent from projA)
+        createTaskViaApi(mgrAToken, projBId, "Beta Done", "DONE");
+
+        mockMvc.perform(get("/api/projects/" + projAId).header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.progress").value(50));
+        mockMvc.perform(get("/api/projects/" + projBId).header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.progress").value(100));
+
+        // listProjects returns independent computed progress for both projects
+        mockMvc.perform(get("/api/projects").header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id==" + projAId + ")].progress", hasItem(50)))
+                .andExpect(jsonPath("$[?(@.id==" + projBId + ")].progress", hasItem(100)));
+
+        // Move TODO -> DONE on projA -> (2 + 0.5) / 3 = 83%
+        mockMvc.perform(patch("/api/tasks/" + todoTaskId + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DONE\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/projects/" + projAId).header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.progress").value(83));
+
+        // Delete the moved DONE task -> remaining 1 DONE + 1 IN_PROGRESS = 1.5 / 2 = 75%
+        mockMvc.perform(delete("/api/tasks/" + todoTaskId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isNoContent());
+        createdTaskIds.remove(todoTaskId);
+
+        mockMvc.perform(get("/api/projects/" + projAId).header(HttpHeaders.AUTHORIZATION, "Bearer " + mgrAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.progress").value(75));
     }
 }

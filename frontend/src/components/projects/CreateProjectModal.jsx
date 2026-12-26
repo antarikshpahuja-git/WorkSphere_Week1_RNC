@@ -15,7 +15,6 @@ function getInitialForm(teams) {
     name: '',
     description: '',
     status: 'ACTIVE',
-    progress: '0',
     startDate: '',
     endDate: '',
   };
@@ -74,13 +73,6 @@ export default function CreateProjectModal({ isOpen, onClose, onCreated, teams =
       errors.description = 'Description must be 4000 characters or fewer.';
     }
 
-    if (form.progress !== '') {
-      const parsedProgress = Number(form.progress);
-      if (!Number.isInteger(parsedProgress) || parsedProgress < 0 || parsedProgress > 100) {
-        errors.progress = 'Progress must be a whole number between 0 and 100.';
-      }
-    }
-
     if (form.startDate && form.endDate && form.endDate < form.startDate) {
       errors.endDate = 'End date cannot be earlier than start date.';
     }
@@ -108,7 +100,6 @@ export default function CreateProjectModal({ isOpen, onClose, onCreated, teams =
         name: form.name.trim(),
         description: form.description.trim() || null,
         status: form.status || 'ACTIVE',
-        progress: form.progress === '' ? 0 : Number(form.progress),
         startDate: form.startDate || null,
         endDate: form.endDate || null,
       };
@@ -247,49 +238,23 @@ export default function CreateProjectModal({ isOpen, onClose, onCreated, teams =
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="new-project-status" className="mb-1 block text-xs font-semibold text-slate-700">
-                Status
-              </label>
-              <select
-                id="new-project-status"
-                value={form.status}
-                onChange={(e) => updateField('status', e.target.value)}
-                disabled={submitting}
-                className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
-              >
-                {PROJECT_STATUSES.map((status) => (
-                  <option key={status.value} value={status.value}>
-                    {status.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="new-project-progress" className="mb-1 block text-xs font-semibold text-slate-700">
-                Progress (%)
-              </label>
-              <input
-                id="new-project-progress"
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={form.progress}
-                onChange={(e) => updateField('progress', e.target.value)}
-                disabled={submitting}
-                className={`block w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
-                  fieldErrors.progress
-                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
-                }`}
-              />
-              {fieldErrors.progress && (
-                <p className="mt-1 text-xs text-rose-600">{fieldErrors.progress}</p>
-              )}
-            </div>
+          <div>
+            <label htmlFor="new-project-status" className="mb-1 block text-xs font-semibold text-slate-700">
+              Status
+            </label>
+            <select
+              id="new-project-status"
+              value={form.status}
+              onChange={(e) => updateField('status', e.target.value)}
+              disabled={submitting}
+              className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
+            >
+              {PROJECT_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
