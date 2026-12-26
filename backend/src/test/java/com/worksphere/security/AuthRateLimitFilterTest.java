@@ -152,10 +152,10 @@ class AuthRateLimitFilterTest {
         MockHttpServletResponse r2 = new MockHttpServletResponse();
         MockHttpServletResponse r3 = new MockHttpServletResponse();
         MockHttpServletResponse r4 = new MockHttpServletResponse();
-        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r1, chain);
-        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r2, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password/validate", "203.0.113.55"), r1, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password/validate", "203.0.113.55"), r2, chain);
         filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r3, chain);
-        filter.doFilter(postRequest("/api/auth/reset-password", "203.0.113.55"), r4, chain);
+        filter.doFilter(postRequest("/api/auth/reset-password/validate", "203.0.113.55"), r4, chain);
         assertThat(r1.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(r2.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(r3.getStatus()).isEqualTo(HttpStatus.OK.value());

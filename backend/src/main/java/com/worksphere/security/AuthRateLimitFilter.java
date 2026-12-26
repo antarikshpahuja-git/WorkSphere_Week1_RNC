@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - POST /api/auth/login
  * - POST /api/auth/refresh
  * - POST /api/auth/forgot-password
+ * - POST /api/auth/reset-password/validate
  * - POST /api/auth/reset-password
  *
  * Security notes:
@@ -38,6 +39,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private static final String REFRESH_PATH = "/api/auth/refresh";
     private static final String FORGOT_PASSWORD_PATH = "/api/auth/forgot-password";
     private static final String RESET_PASSWORD_PATH = "/api/auth/reset-password";
+    private static final String RESET_PASSWORD_VALIDATE_PATH = "/api/auth/reset-password/validate";
 
     private static final int DEFAULT_FORGOT_MAX_REQUESTS = 5;
     private static final long DEFAULT_FORGOT_WINDOW_SECONDS = 60L;
@@ -171,7 +173,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (FORGOT_PASSWORD_PATH.equals(path)) {
             return new RateLimitRule("forgot-password", forgotMaxRequests, forgotWindowSeconds);
         }
-        if (RESET_PASSWORD_PATH.equals(path)) {
+        if (RESET_PASSWORD_PATH.equals(path) || RESET_PASSWORD_VALIDATE_PATH.equals(path)) {
             return new RateLimitRule("reset-password", resetMaxRequests, resetWindowSeconds);
         }
         return null;

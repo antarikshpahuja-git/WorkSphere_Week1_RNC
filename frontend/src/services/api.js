@@ -325,6 +325,13 @@ export async function forgotPasswordApi(email) {
   return response.data;
 }
 
+export async function validateResetTokenApi(token) {
+  const response = await authClient.post('/auth/reset-password/validate', {
+    token: String(token || '').trim(),
+  });
+  return response.data;
+}
+
 export async function resetPasswordApi({ token, newPassword }) {
   const response = await authClient.post('/auth/reset-password', {
     token: String(token || '').trim(),

@@ -5,6 +5,7 @@ import com.worksphere.dto.ForgotPasswordRequest;
 import com.worksphere.dto.LoginRequest;
 import com.worksphere.dto.ResetPasswordRequest;
 import com.worksphere.dto.UserProfileResponse;
+import com.worksphere.dto.ValidateResetTokenRequest;
 import com.worksphere.security.AuthenticatedUser;
 import com.worksphere.service.AuthService;
 import com.worksphere.service.PasswordResetService;
@@ -121,6 +122,14 @@ public class AuthController {
     ) {
         String message = passwordResetService.requestPasswordReset(request.email());
         return ResponseEntity.ok(Map.of("message", message));
+    }
+
+    @PostMapping("/reset-password/validate")
+    public ResponseEntity<Map<String, Boolean>> validateResetToken(
+            @Valid @RequestBody ValidateResetTokenRequest request
+    ) {
+        passwordResetService.validateResetToken(request.token());
+        return ResponseEntity.ok(Map.of("valid", true));
     }
 
     @PostMapping("/reset-password")

@@ -123,10 +123,17 @@ class SecurityAuthorizationRulesTest {
                     int code = result.getResponse().getStatus();
                     org.assertj.core.api.Assertions.assertThat(code).isNotIn(401, 403);
                 });
+        mockMvc.perform(post("/api/auth/reset-password/validate"))
+                .andExpect(result -> {
+                    int code = result.getResponse().getStatus();
+                    org.assertj.core.api.Assertions.assertThat(code).isNotIn(401, 403);
+                });
         mockMvc.perform(post("/api/auth/reset-password"))
                 .andExpect(result -> {
                     int code = result.getResponse().getStatus();
                     org.assertj.core.api.Assertions.assertThat(code).isNotIn(401, 403);
                 });
+        mockMvc.perform(get("/api/auth/reset-password/validate"))
+                .andExpect(status().isUnauthorized());
     }
 }

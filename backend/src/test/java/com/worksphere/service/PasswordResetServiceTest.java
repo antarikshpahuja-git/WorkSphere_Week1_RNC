@@ -189,6 +189,8 @@ class PasswordResetServiceTest {
                 .hasMessageContaining("expired");
 
         assertThat(passwordEncoder.matches(OLD_PASSWORD, activeUser.getPasswordHash())).isTrue();
+        assertThat(expired.getUsedAt()).isEqualTo(clock.instant());
+        verify(tokenRepository).save(expired);
         verify(userRepository, never()).save(any());
         verify(refreshTokenRepository, never()).revokeAllForUser(anyLong(), any());
     }
@@ -229,6 +231,76 @@ class PasswordResetServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("invalid");
 
+        assertThat(entity.getUsedAt()).isEqualTo(clock.instant());
+        verify(tokenRepository).save(entity);
+        verify(userRepository, never()).save(any());
+        verify(refreshTokenRepository, never()).revokeAllForUser(anyLong(), any());
+    }
+
+    @Test
+    void validateResetTokenIsReadOnlyAndAcceptsValidToken() {
+        String rawToken = TokenHashUtil.generateOpaqueToken();
+        PasswordResetTokenEntity tokenEntity = new PasswordResetTokenEntity();
+        tokenEntity.setUser(activeUser);
+        tokenEntity.setTokenHash(TokenHashUtil.sha256Hex(rawToken));
+        tokenEntity.setExpiresAt(clock.instant().plusSeconds(300));
+
+        when(tokenRepository.findByTokenHashWithUser(TokenHashUtil.sha256Hex(rawToken)))
+                .thenReturn(Optional.of(tokenEntity));
+
+        service.validateResetToken(rawToken);
+
+        assertThat(tokenEntity.getUsedAt()).isNull();
+        verify(tokenRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
+        verify(refreshTokenRepository, never()).revokeAllForUser(anyLong(), any());
+    }
+
+    @Test
+    void validateResetTokenRejectsInvalidUsedExpiredAndInactiveWithoutModifyingToken() {
+        when(tokenRepository.findByTokenHashWithUser(anyString())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.validateResetToken("missing-token"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("invalid");
+
+        String usedRaw = TokenHashUtil.generateOpaqueToken();
+        PasswordResetTokenEntity used = new PasswordResetTokenEntity();
+        used.setUser(activeUser);
+        used.setTokenHash(TokenHashUtil.sha256Hex(usedRaw));
+        used.setExpiresAt(clock.instant().plusSeconds(300));
+        used.markUsed(clock.instant().minusSeconds(10));
+        when(tokenRepository.findByTokenHashWithUser(TokenHashUtil.sha256Hex(usedRaw)))
+                .thenReturn(Optional.of(used));
+        assertThatThrownBy(() -> service.validateResetToken(usedRaw))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("already been used");
+
+        String expiredRaw = TokenHashUtil.generateOpaqueToken();
+        PasswordResetTokenEntity expired = new PasswordResetTokenEntity();
+        expired.setUser(activeUser);
+        expired.setTokenHash(TokenHashUtil.sha256Hex(expiredRaw));
+        expired.setExpiresAt(clock.instant().minusSeconds(1));
+        when(tokenRepository.findByTokenHashWithUser(TokenHashUtil.sha256Hex(expiredRaw)))
+                .thenReturn(Optional.of(expired));
+        assertThatThrownBy(() -> service.validateResetToken(expiredRaw))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("expired");
+        assertThat(expired.getUsedAt()).isNull();
+
+        activeUser.setActive(false);
+        String inactiveRaw = TokenHashUtil.generateOpaqueToken();
+        PasswordResetTokenEntity inactive = new PasswordResetTokenEntity();
+        inactive.setUser(activeUser);
+        inactive.setTokenHash(TokenHashUtil.sha256Hex(inactiveRaw));
+        inactive.setExpiresAt(clock.instant().plusSeconds(300));
+        when(tokenRepository.findByTokenHashWithUser(TokenHashUtil.sha256Hex(inactiveRaw)))
+                .thenReturn(Optional.of(inactive));
+        assertThatThrownBy(() -> service.validateResetToken(inactiveRaw))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("invalid");
+        assertThat(inactive.getUsedAt()).isNull();
+
+        verify(tokenRepository, never()).save(any());
         verify(userRepository, never()).save(any());
     }
 

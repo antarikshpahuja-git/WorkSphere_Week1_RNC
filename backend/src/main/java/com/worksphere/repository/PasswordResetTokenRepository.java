@@ -15,6 +15,9 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetTokenEntity> findByTokenHash(String tokenHash);
 
+    @Query("SELECT p FROM PasswordResetTokenEntity p JOIN FETCH p.user u WHERE p.tokenHash = :tokenHash")
+    Optional<PasswordResetTokenEntity> findByTokenHashWithUser(@Param("tokenHash") String tokenHash);
+
     /**
      * Acquires a row-level pessimistic write lock (SELECT ... FOR UPDATE) so concurrent
      * reset requests presenting the same token cannot both succeed.

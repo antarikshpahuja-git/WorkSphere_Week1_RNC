@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -8,19 +8,50 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import Logo from '../components/Logo';
-import { extractApiError, resetPasswordApi } from '../services/api';
+import {
+  extractApiError,
+  resetPasswordApi,
+  validateResetTokenApi,
+} from '../services/api';
 import {
   MIN_PASSWORD_LENGTH,
   classifyResetError,
+  classifyTokenCheckError,
+  clearSensitiveResetState,
+  createResetTokenCheckCoordinator,
+  extractTokenFromSearch,
+  stripTokenFromUrl,
   validateResetPasswordForm,
 } from '../utils/passwordResetValidation';
 
+const TERMINAL_TOKEN_KINDS = new Set(['used', 'expired', 'invalid']);
+
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  // Capture token in state on mount so it stays available across React StrictMode double-mounts
-  const [token] = useState(() => (searchParams.get('token') || '').trim());
+  // Capture token once in component memory before stripping it from the address bar.
+  // In React 18 StrictMode, render initializers run before effects, so the URL param
+  // is still intact for both initial render passes.
+  const [token, setToken] = useState(() => extractTokenFromSearch(searchParams.toString()));
+
+  const [tokenState, setTokenState] = useState(() => (
+    token
+      ? { status: 'checking', title: '', message: '', needsNewLink: false, retryable: false }
+      : {
+          status: 'invalid',
+          title: 'Invalid reset link',
+          message: 'This password reset link is missing its token or appears incomplete. Request a fresh link to continue.',
+          needsNewLink: true,
+          retryable: false,
+        }
+  ));
+  const [checkAttempt, setCheckAttempt] = useState(0);
+  const tokenCoordinatorRef = useRef(null);
+  if (!tokenCoordinatorRef.current) {
+    tokenCoordinatorRef.current = createResetTokenCheckCoordinator(validateResetTokenApi);
+  }
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,14 +64,88 @@ export default function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [slowWake, setSlowWake] = useState(false);
 
+  // Immediately strip the token query parameter from the browser address bar.
   useEffect(() => {
-    if (!submitting) {
+    if (typeof window === 'undefined' || !window.history?.replaceState) {
+      return;
+    }
+    const cleanUrl = stripTokenFromUrl(window.location);
+    if (cleanUrl) {
+      window.history.replaceState(window.history.state, '', cleanUrl);
+    }
+  }, []);
+
+  // Validate token with the backend before displaying the password form.
+  useEffect(() => {
+    if (resetComplete || !token || tokenState.status !== 'checking') {
+      return undefined;
+    }
+
+    let active = true;
+    tokenCoordinatorRef.current
+      .validate(token)
+      .then(() => {
+        if (!active) return;
+        setTokenState({
+          status: 'valid',
+          title: '',
+          message: '',
+          needsNewLink: false,
+          retryable: false,
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const parsed = extractApiError(err);
+        const failure = classifyTokenCheckError(parsed.status, parsed.message);
+        if (TERMINAL_TOKEN_KINDS.has(failure.status)) {
+          const cleared = clearSensitiveResetState();
+          setToken(cleared.token);
+          setNewPassword(cleared.newPassword);
+          setConfirmPassword(cleared.confirmPassword);
+          setShowNewPassword(cleared.showNewPassword);
+          setShowConfirmPassword(cleared.showConfirmPassword);
+          tokenCoordinatorRef.current.reset();
+        }
+        setTokenState(failure);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [token, tokenState.status, checkAttempt, resetComplete]);
+
+  useEffect(() => {
+    const busy = submitting || tokenState.status === 'checking';
+    if (!busy) {
       setSlowWake(false);
       return undefined;
     }
     const timer = setTimeout(() => setSlowWake(true), 4000);
     return () => clearTimeout(timer);
-  }, [submitting]);
+  }, [submitting, tokenState.status]);
+
+  const clearSensitiveState = () => {
+    const cleared = clearSensitiveResetState();
+    setToken(cleared.token);
+    setNewPassword(cleared.newPassword);
+    setConfirmPassword(cleared.confirmPassword);
+    setShowNewPassword(cleared.showNewPassword);
+    setShowConfirmPassword(cleared.showConfirmPassword);
+    tokenCoordinatorRef.current.reset();
+  };
+
+  const handleRetryValidation = () => {
+    tokenCoordinatorRef.current.reset();
+    setTokenState({
+      status: 'checking',
+      title: '',
+      message: '',
+      needsNewLink: false,
+      retryable: false,
+    });
+    setCheckAttempt((prev) => prev + 1);
+  };
 
   const validateCurrent = (overrides = {}) =>
     validateResetPasswordForm({
@@ -52,7 +157,7 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || tokenState.status !== 'valid') return;
 
     const validationErrors = validateCurrent();
     setTouched({ newPassword: true, confirmPassword: true });
@@ -64,15 +169,22 @@ export default function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await resetPasswordApi({ token, newPassword });
-      setNewPassword('');
-      setConfirmPassword('');
+      clearSensitiveState();
+      setErrors({});
+      setTouched({});
       setResetComplete(true);
     } catch (err) {
       const parsed = extractApiError(err);
       if (parsed.fieldErrors?.newPassword) {
         setErrors((prev) => ({ ...prev, newPassword: parsed.fieldErrors.newPassword }));
       }
-      setServerError(classifyResetError(parsed.status, parsed.message));
+      const classified = classifyResetError(parsed.status, parsed.message);
+      if (TERMINAL_TOKEN_KINDS.has(classified.kind)) {
+        clearSensitiveState();
+        setTokenState(classifyTokenCheckError(parsed.status, parsed.message));
+        return;
+      }
+      setServerError(classified);
     } finally {
       setSubmitting(false);
     }
@@ -106,24 +218,53 @@ export default function ResetPasswordPage() {
               </Link>
             </div>
           </div>
-        ) : !token ? (
-          <div className="text-center">
+        ) : tokenState.status === 'checking' ? (
+          <div className="text-center" role="status" aria-live="polite">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+              <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+            </div>
+            <h1 className="mt-4 text-xl font-bold tracking-tight text-slate-900">
+              Verifying reset link...
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              Please wait a moment while we confirm your password reset link is still valid.
+            </p>
+            {slowWake && (
+              <p className="mt-4 text-xs text-slate-500">
+                Waking up the server — the first request after idle may take up to a minute.
+              </p>
+            )}
+          </div>
+        ) : tokenState.status !== 'valid' ? (
+          <div className="text-center" role="alert">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-200">
               <AlertCircle className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-              Invalid reset link
+              {tokenState.title}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              This password reset link is missing its token or appears incomplete. Request a fresh link to continue.
+              {tokenState.message}
             </p>
             <div className="mt-6 flex flex-col gap-2.5">
-              <Link
-                to="/forgot-password"
-                className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
-              >
-                Request New Reset Link
-              </Link>
+              {tokenState.retryable && token && (
+                <button
+                  type="button"
+                  onClick={handleRetryValidation}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Try Again</span>
+                </button>
+              )}
+              {tokenState.needsNewLink && (
+                <Link
+                  to="/forgot-password"
+                  className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+                >
+                  Request New Reset Link
+                </Link>
+              )}
               <Link
                 to="/login"
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"

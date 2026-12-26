@@ -140,11 +140,12 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfTokenRepository)
                         .csrfTokenRequestHandler(requestHandler)
                         // Enforce CSRF strictly on cookie-authenticated auth endpoints (/refresh, /logout).
-                        // /login, /forgot-password, and /reset-password do not authenticate via ambient cookies.
+                        // /login, /forgot-password, /reset-password/validate, and /reset-password do not authenticate via ambient cookies.
                         // Resource endpoints authenticate exclusively via Authorization: Bearer JWT headers.
                         .ignoringRequestMatchers(
                                 "/api/auth/login",
                                 "/api/auth/forgot-password",
+                                "/api/auth/reset-password/validate",
                                 "/api/auth/reset-password",
                                 "/api/tasks/**",
                                 "/api/admin/**",
@@ -164,6 +165,7 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/refresh",
                                 "/api/auth/forgot-password",
+                                "/api/auth/reset-password/validate",
                                 "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
