@@ -33,6 +33,11 @@ class SecurityAuthorizationRulesTest {
         mockMvc.perform(get("/api/tasks")).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/tasks")).andExpect(status().isUnauthorized());
         mockMvc.perform(patch("/api/tasks/1/status")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/profile/avatar")).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/profile/avatar/preset")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/profile/avatar")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/profile/avatar/1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/profile/preferences")).andExpect(status().isUnauthorized());
     }
 
     @Test

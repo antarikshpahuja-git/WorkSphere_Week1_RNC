@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { ALLOWED_AVATAR_MIME_TYPES, normalizeAvatarApiPath } from '../utils/avatarUtils';
+import { createAuthCancelledError, createAuthSession } from '../utils/authSession';
 
 /**
  * Shared Axios configuration for the WorkSphere Spring Boot REST API.
@@ -55,23 +57,33 @@ const api = axios.create({
   headers: DEFAULT_HEADERS,
 });
 
-// In-memory auth state only.
-let accessToken = null;
-let authGeneration = 0;
+// In-memory auth state only (single source of truth for token & authGeneration).
+const authSession = createAuthSession();
 let refreshPromise = null;
-let startupRestorePromise = null;
 let authFailureHandler = null;
 
 export function getAccessToken() {
-  return accessToken;
+  return authSession.getAccessToken();
 }
 
 export function setAccessToken(token) {
-  accessToken = token || null;
+  authSession.setAccessToken(token);
 }
 
 export function clearAccessToken() {
-  accessToken = null;
+  authSession.clearAccessToken();
+}
+
+export function getAuthGeneration() {
+  return authSession.getAuthGeneration();
+}
+
+export function invalidateAuthSession() {
+  return authSession.invalidateAuthSession();
+}
+
+export function canApplySessionUpdate(expectedGeneration) {
+  return authSession.canApplySessionUpdate(expectedGeneration);
 }
 
 export function setAuthFailureHandler(handler) {
@@ -122,12 +134,6 @@ function isCsrfFailure(error) {
   if (error?.response?.status !== 403) return false;
   const message = String(error?.response?.data?.message || '').toLowerCase();
   return message.includes('csrf');
-}
-
-function createAuthCancelledError() {
-  const err = new Error('Authentication state changed while refreshing session.');
-  err.code = 'AUTH_STATE_CHANGED';
-  return err;
 }
 
 export async function fetchCsrf() {
@@ -181,13 +187,13 @@ export function refreshAccessToken() {
     return refreshPromise;
   }
 
-  const generationAtStart = authGeneration;
+  const generationAtStart = authSession.getAuthGeneration();
 
   refreshPromise = (async () => {
     const response = await withCrossTabRefreshLock(() => postWithCsrf('/auth/refresh'));
 
     // Discard stale refresh result if logout or a fresh login occurred while waiting.
-    if (generationAtStart !== authGeneration) {
+    if (generationAtStart !== authSession.getAuthGeneration()) {
       throw createAuthCancelledError();
     }
 
@@ -196,7 +202,7 @@ export function refreshAccessToken() {
       throw new Error('Invalid refresh response from server.');
     }
 
-    setAccessToken(data.accessToken);
+    authSession.setAccessToken(data.accessToken);
     return data;
   })().finally(() => {
     refreshPromise = null;
@@ -211,21 +217,22 @@ export function refreshAccessToken() {
  * before the user signs in or out.
  */
 export function restoreSessionOnce() {
-  if (!startupRestorePromise) {
-    startupRestorePromise = refreshAccessToken();
+  if (!authSession.getStartupRestorePromise()) {
+    authSession.setStartupRestorePromise(refreshAccessToken());
   }
-  return startupRestorePromise;
+  return authSession.getStartupRestorePromise();
 }
 
 api.interceptors.request.use((config) => {
   const url = config?.url || '';
+  const currentToken = authSession.getAccessToken();
   if (
-    accessToken &&
+    currentToken &&
     !url.includes('/auth/login') &&
     !url.includes('/auth/refresh') &&
     !url.includes('/auth/csrf')
   ) {
-    config.headers = setHeader(config.headers, 'Authorization', `Bearer ${accessToken}`);
+    config.headers = setHeader(config.headers, 'Authorization', `Bearer ${currentToken}`);
   }
   return config;
 });
@@ -247,24 +254,28 @@ api.interceptors.response.use(
     }
 
     originalRequest._retry = true;
-    const generationAtError = authGeneration;
+    const generationAtError = authSession.getAuthGeneration();
 
     try {
       await refreshAccessToken();
 
-      if (generationAtError !== authGeneration || !accessToken) {
+      const currentToken = authSession.getAccessToken();
+      if (generationAtError !== authSession.getAuthGeneration() || !currentToken) {
         return Promise.reject(createAuthCancelledError());
       }
 
       originalRequest.headers = setHeader(
         originalRequest.headers,
         'Authorization',
-        `Bearer ${accessToken}`
+        `Bearer ${currentToken}`
       );
       return api(originalRequest);
     } catch (refreshError) {
-      if (generationAtError === authGeneration && refreshError?.code !== 'AUTH_STATE_CHANGED') {
-        clearAccessToken();
+      if (
+        generationAtError === authSession.getAuthGeneration() &&
+        refreshError?.code !== 'AUTH_STATE_CHANGED'
+      ) {
+        authSession.invalidateAuthSession();
         authFailureHandler?.();
       }
       return Promise.reject(refreshError);
@@ -273,6 +284,7 @@ api.interceptors.response.use(
 );
 
 export async function loginApi({ email, password }) {
+  const generationAtStart = authSession.getAuthGeneration();
   const response = await authClient.post('/auth/login', {
     email: email.trim(),
     password,
@@ -283,10 +295,8 @@ export async function loginApi({ email, password }) {
     throw new Error('Invalid login response from server.');
   }
 
-  // Advance generation so any older in-flight refresh cannot overwrite this new session.
-  authGeneration += 1;
-  startupRestorePromise = null;
-  setAccessToken(data.accessToken);
+  // Advance generation only if no logout or newer login superseded this request while in flight.
+  authSession.commitLoginSession(generationAtStart, data.accessToken);
 
   // Best-effort warm-up of CSRF cookie so subsequent refresh/logout requests have it ready.
   fetchCsrf().catch(() => {});
@@ -299,12 +309,10 @@ export function refreshApi() {
 }
 
 export async function logoutApi() {
-  const tokenSnapshot = accessToken;
+  const tokenSnapshot = authSession.getAccessToken();
 
-  // Invalidate local auth state immediately so racing refreshes cannot restore the session.
-  authGeneration += 1;
-  startupRestorePromise = null;
-  clearAccessToken();
+  // Invalidate local auth state immediately so racing refreshes or profile calls cannot restore the session.
+  authSession.invalidateAuthSession();
 
   const extraHeaders = tokenSnapshot
     ? { Authorization: `Bearer ${tokenSnapshot}` }
@@ -316,6 +324,53 @@ export async function logoutApi() {
 export async function fetchCurrentUser() {
   const response = await api.get('/auth/me');
   return response.data;
+}
+
+// --- Profile Avatar Management (/api/profile/avatar, authenticated) ---
+
+export async function uploadAvatarApi(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await api.post('/profile/avatar', formData, {
+    // Unset the default JSON Content-Type so the browser attaches the multipart boundary
+    headers: { 'Content-Type': undefined },
+  });
+  return response.data;
+}
+
+export async function deleteAvatarApi() {
+  const response = await api.delete('/profile/avatar');
+  return response.data;
+}
+
+export async function updateAvatarPresetApi(avatarPreset) {
+  const response = await api.patch('/profile/avatar/preset', { avatarPreset });
+  return response.data;
+}
+
+export async function updateThemePreferenceApi(themePreference) {
+  const response = await api.patch('/profile/preferences', { themePreference });
+  return response.data;
+}
+
+export async function fetchAvatarBlobApi(avatarUrl) {
+  const relativePath = normalizeAvatarApiPath(avatarUrl);
+  if (!relativePath) {
+    return null;
+  }
+  const response = await api.get(relativePath, { responseType: 'blob' });
+  const blob = response.data;
+  if (!(blob instanceof Blob) || blob.size === 0) {
+    return null;
+  }
+  const contentType = String(blob.type || response.headers?.['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  if (!ALLOWED_AVATAR_MIME_TYPES.includes(contentType)) {
+    return null;
+  }
+  return blob;
 }
 
 export async function forgotPasswordApi(email) {

@@ -1,5 +1,6 @@
 package com.worksphere.dto;
 
+import com.worksphere.entity.AvatarPreset;
 import com.worksphere.entity.ProjectEntity;
 import com.worksphere.entity.TaskEntity;
 import com.worksphere.entity.UserEntity;
@@ -11,8 +12,8 @@ import java.time.LocalDate;
 
 /**
  * Safe, backward-compatible task projection returned by /api/tasks endpoints.
- * When unassigned, both assignedTo and assignedToId are null.
- * Never exposes password hashes, refresh tokens, or tokenVersion.
+ * When unassigned, assignedTo, assignedToId, assignedToAvatarUrl, and assignedToAvatarPreset are all null.
+ * Never exposes password hashes, refresh tokens, tokenVersion, or raw avatar bytes.
  */
 public record TaskResponse(
         Long id,
@@ -29,7 +30,11 @@ public record TaskResponse(
         TaskStatus status,
         LocalDate dueDate,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String assignedToAvatarUrl,
+        String createdByAvatarUrl,
+        AvatarPreset assignedToAvatarPreset,
+        AvatarPreset createdByAvatarPreset
 ) {
     public static TaskResponse from(TaskEntity task) {
         UserEntity assignee = task.getAssignedTo();
@@ -51,7 +56,11 @@ public record TaskResponse(
                 task.getStatus(),
                 task.getDueDate(),
                 task.getCreatedAt(),
-                task.getUpdatedAt()
+                task.getUpdatedAt(),
+                UserProfileResponse.avatarUrlFor(assignee),
+                UserProfileResponse.avatarUrlFor(creator),
+                UserProfileResponse.avatarPresetFor(assignee),
+                UserProfileResponse.avatarPresetFor(creator)
         );
     }
 }

@@ -11,7 +11,7 @@ export default function ProgressBar({ value = 0, tone = 'indigo', label = 'Progr
 
   return (
     <div
-      className="h-2 w-full overflow-hidden rounded-full bg-slate-100"
+      className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
       role="progressbar"
       aria-label={label}
       aria-valuenow={clamped}

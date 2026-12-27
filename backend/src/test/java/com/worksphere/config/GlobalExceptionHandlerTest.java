@@ -1,5 +1,6 @@
 package com.worksphere.config;
 
+import com.worksphere.exception.AvatarProcessingBusyException;
 import com.worksphere.exception.BadRequestException;
 import com.worksphere.exception.ConflictException;
 import com.worksphere.exception.ResourceNotFoundException;
@@ -13,6 +14,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.List;
 
@@ -105,5 +109,45 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().status()).isEqualTo(409);
         assertThat(response.getBody().message()).doesNotContain("users_email_key").doesNotContain("duplicate key");
+    }
+
+    @Test
+    void maxUploadSizeExceededReturns413Json() {
+        ResponseEntity<ApiError> response = handler.handleMaxUploadSize(
+                new MaxUploadSizeExceededException(2 * 1024 * 1024L), request("/api/profile/avatar")
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(413);
+        assertThat(response.getBody().message()).contains("2 MB");
+    }
+
+    @Test
+    void missingPartAndMultipartExceptionReturn400WithoutLeakingInternals() {
+        ResponseEntity<ApiError> missing = handler.handleMissingPart(
+                new MissingServletRequestPartException("file"), request("/api/profile/avatar")
+        );
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(missing.getBody()).isNotNull();
+        assertThat(missing.getBody().message()).contains("file");
+
+        ResponseEntity<ApiError> malformed = handler.handleMultipartError(
+                new MultipartException("internal Tomcat FileItemFactory boom"), request("/api/profile/avatar")
+        );
+        assertThat(malformed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(malformed.getBody()).isNotNull();
+        assertThat(malformed.getBody().message()).doesNotContain("Tomcat").doesNotContain("FileItemFactory");
+    }
+
+    @Test
+    void avatarProcessingBusyReturns503WithRetryAfter() {
+        ResponseEntity<ApiError> response = handler.handleAvatarBusy(
+                new AvatarProcessingBusyException("Avatar processing is temporarily busy. Please try again shortly."),
+                request("/api/profile/avatar")
+        );
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("5");
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(503);
     }
 }

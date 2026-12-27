@@ -1,3 +1,5 @@
+import { getInitials, isValidAvatarPreset } from './avatarUtils.js';
+
 /**
  * Maps backend UserProfileResponse objects to UI display fields.
  * Derived fields (initials, roleLabel, avatarColor, dashboardPath) are strictly
@@ -34,23 +36,7 @@ export function getAvatarColorForRole(role) {
   return ROLE_UI_META[role]?.avatarColor || 'bg-slate-600 text-white';
 }
 
-export function getInitials(fullName, email) {
-  const name = typeof fullName === 'string' ? fullName.trim() : '';
-  if (name) {
-    const parts = name.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    }
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-
-  const mail = typeof email === 'string' ? email.trim() : '';
-  if (mail) {
-    return mail.slice(0, 2).toUpperCase();
-  }
-
-  return 'WS';
-}
+export { getInitials };
 
 export function mapUserProfile(backendUser) {
   if (!backendUser || typeof backendUser !== 'object' || !backendUser.role) {
@@ -69,6 +55,9 @@ export function mapUserProfile(backendUser) {
     email: backendUser.email || '',
     role,
     jobTitle: backendUser.jobTitle || '',
+    avatarUrl: backendUser.avatarUrl || null,
+    avatarPreset: isValidAvatarPreset(backendUser.avatarPreset) ? backendUser.avatarPreset : null,
+    themePreference: backendUser.themePreference || 'LIGHT',
     // Derived UI-only presentation fields
     roleLabel: getRoleLabel(role),
     initials: getInitials(backendUser.fullName, backendUser.email),

@@ -1,5 +1,6 @@
 package com.worksphere.config;
 
+import com.worksphere.entity.AvatarPreset;
 import com.worksphere.entity.RoleEntity;
 import com.worksphere.entity.RoleName;
 import com.worksphere.entity.UserEntity;
@@ -111,7 +112,10 @@ public class AdminBootstrapRunner implements ApplicationRunner {
         admin.setActive(true);
         admin.setTokenVersion(0);
 
-        userRepository.save(admin);
+        UserEntity saved = userRepository.save(admin);
+        if (saved != null && saved.getId() != null) {
+            saved.setAvatarPreset(AvatarPreset.defaultForUserId(saved.getId()));
+        }
         log.info("Initial ADMIN account provisioned for {}. Unset APP_BOOTSTRAP_ADMIN_PASSWORD before subsequent restarts.",
                 maskEmail(normalizedEmail));
     }

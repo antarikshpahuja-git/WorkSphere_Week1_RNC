@@ -1,3 +1,5 @@
+import { getInitials, isValidAvatarPreset } from './avatarUtils.js';
+
 const AVATAR_PALETTE = [
   'bg-indigo-100 text-indigo-700',
   'bg-emerald-100 text-emerald-700',
@@ -7,14 +9,6 @@ const AVATAR_PALETTE = [
   'bg-rose-100 text-rose-700',
   'bg-teal-100 text-teal-700',
 ];
-
-function getInitials(name) {
-  if (!name || typeof name !== 'string') return '—';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '—';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function getAvatarColor(name, assignedToId) {
   if (!assignedToId && !name) {
@@ -41,11 +35,20 @@ export function normalizeTask(task) {
     description: task.description ?? '',
     assignedTo,
     assignedToId: isAssigned ? task.assignedToId : null,
+    assignedToAvatarUrl: isAssigned ? task.assignedToAvatarUrl || null : null,
+    assignedToAvatarPreset:
+      isAssigned && isValidAvatarPreset(task.assignedToAvatarPreset)
+        ? task.assignedToAvatarPreset
+        : null,
     project: task.project || '',
     projectId: task.projectId ?? null,
     teamId: task.teamId ?? null,
     createdById: task.createdById ?? null,
     createdByName: task.createdByName ?? null,
+    createdByAvatarUrl: task.createdByAvatarUrl || null,
+    createdByAvatarPreset: isValidAvatarPreset(task.createdByAvatarPreset)
+      ? task.createdByAvatarPreset
+      : null,
     priority: task.priority || 'MEDIUM',
     status: task.status || 'TODO',
     dueDate: task.dueDate || '',
@@ -53,7 +56,7 @@ export function normalizeTask(task) {
     updatedAt: task.updatedAt ?? null,
     // UI-only presentation helpers
     assigneeLabel,
-    assigneeInitials: isAssigned ? getInitials(assignedTo || assigneeLabel) : '—',
+    assigneeInitials: isAssigned ? getInitials(assignedTo || assigneeLabel, '', '—') : '—',
     avatarColor: getAvatarColor(assignedTo, task.assignedToId),
   };
 }

@@ -1,12 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  clearAccessToken,
+  canApplySessionUpdate,
   fetchCurrentUser,
+  getAuthGeneration,
+  invalidateAuthSession,
   loginApi,
   logoutApi,
   restoreSessionOnce,
   setAuthFailureHandler,
 } from '../services/api';
+import { createAuthCancelledError } from '../utils/authSession';
+import { clearAvatarCache } from '../utils/avatarCache';
 import { mapUserProfile } from '../utils/userMapper';
 
 const AuthContext = createContext(null);
@@ -15,6 +19,7 @@ const AuthContext = createContext(null);
  * Backend-driven authentication provider.
  * - Keeps JWT access tokens strictly in memory (inside services/api.js).
  * - Restores sessions on reload via single-flight refresh cookie rotation.
+ * - Guards all asynchronous auth/profile state mutations with api.js authGeneration.
  * - Derives role and identity solely from the Spring Boot backend response.
  */
 export function AuthProvider({ children }) {
@@ -23,6 +28,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setAuthFailureHandler(() => {
+      clearAvatarCache();
       setUser(null);
     });
     return () => setAuthFailureHandler(null);
@@ -30,23 +36,24 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
+    const generationAtStart = getAuthGeneration();
 
     async function restoreSession() {
       try {
         const data = await restoreSessionOnce();
-        if (!active) return;
+        if (!active || generationAtStart !== getAuthGeneration()) return;
 
         const mapped = mapUserProfile(data?.user);
         if (mapped) {
           setUser(mapped);
         } else {
-          clearAccessToken();
+          invalidateAuthSession();
           setUser(null);
         }
       } catch (error) {
-        if (!active) return;
+        if (!active || generationAtStart !== getAuthGeneration()) return;
         if (error?.code !== 'AUTH_STATE_CHANGED') {
-          clearAccessToken();
+          invalidateAuthSession();
           setUser(null);
         }
       } finally {
@@ -64,11 +71,20 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async ({ email, password }) => {
+    const generationBeforeLogin = getAuthGeneration();
+    const expectedGeneration = generationBeforeLogin + 1;
     const data = await loginApi({ email, password });
-    const mapped = mapUserProfile(data?.user);
 
+    // Discard if logout, auth failure, or another login superseded this session before we resumed.
+    if (getAuthGeneration() !== expectedGeneration) {
+      throw createAuthCancelledError();
+    }
+
+    const mapped = mapUserProfile(data?.user);
     if (!mapped) {
-      clearAccessToken();
+      if (getAuthGeneration() === expectedGeneration) {
+        invalidateAuthSession();
+      }
       throw new Error('Unable to determine account role from server response.');
     }
 
@@ -77,21 +93,38 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    // logoutApi() synchronously increments authGeneration and clears accessToken before awaiting HTTP.
+    const logoutRequest = logoutApi();
+    clearAvatarCache();
+    setUser(null);
     try {
-      await logoutApi();
+      await logoutRequest;
     } catch {
       // Proceed with local sign-out even if server revocation request fails or session is already expired.
-    } finally {
-      clearAccessToken();
-      setUser(null);
     }
   }, []);
 
+  const updateUser = useCallback((backendProfile, expectedGeneration) => {
+    if (!canApplySessionUpdate(expectedGeneration)) {
+      return null;
+    }
+    const mapped = mapUserProfile(backendProfile);
+    if (!mapped) return null;
+    setUser(mapped);
+    return mapped;
+  }, []);
+
   const refreshUser = useCallback(async () => {
+    const generationAtStart = getAuthGeneration();
     const profile = await fetchCurrentUser();
+    if (generationAtStart !== getAuthGeneration()) {
+      return null;
+    }
+
     const mapped = mapUserProfile(profile);
     if (!mapped) {
-      clearAccessToken();
+      invalidateAuthSession();
+      clearAvatarCache();
       setUser(null);
       return null;
     }
@@ -107,8 +140,10 @@ export function AuthProvider({ children }) {
       login,
       logout,
       refreshUser,
+      updateUser,
+      getSessionVersion: getAuthGeneration,
     }),
-    [user, loading, login, logout, refreshUser]
+    [user, loading, login, logout, refreshUser, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

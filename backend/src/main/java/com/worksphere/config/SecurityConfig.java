@@ -1,6 +1,7 @@
 package com.worksphere.config;
 
 import com.worksphere.security.AuthRateLimitFilter;
+import com.worksphere.security.AvatarUploadRateLimitFilter;
 import com.worksphere.security.CustomUserDetailsService;
 import com.worksphere.security.JwtAuthenticationFilter;
 import com.worksphere.security.RestAccessDeniedHandler;
@@ -40,7 +41,7 @@ public class SecurityConfig {
                     + "script-src 'self'; "
                     + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                     + "font-src 'self' https://fonts.gstatic.com; "
-                    + "img-src 'self' data:; "
+                    + "img-src 'self' data: blob:; "
                     + "connect-src 'self'; "
                     + "frame-ancestors 'none'; "
                     + "base-uri 'self'; "
@@ -93,6 +94,33 @@ public class SecurityConfig {
     }
 
     @Bean
+    public AvatarUploadRateLimitFilter avatarUploadRateLimitFilter(
+            @Value("${app.security.rate-limit.enabled:true}") boolean enabled,
+            @Value("${app.security.rate-limit.avatar-upload.max-requests:10}") int maxRequests,
+            @Value("${app.security.rate-limit.avatar-upload.window-seconds:60}") long windowSeconds,
+            @Value("${app.security.rate-limit.max-buckets:10000}") int maxBuckets
+    ) {
+        return new AvatarUploadRateLimitFilter(
+                enabled,
+                maxRequests,
+                windowSeconds,
+                maxBuckets,
+                Clock.systemUTC()
+        );
+    }
+
+    @Bean
+    public FilterRegistrationBean<AvatarUploadRateLimitFilter> avatarUploadRateLimitFilterRegistration(
+            AvatarUploadRateLimitFilter avatarUploadRateLimitFilter
+    ) {
+        // Prevent duplicate servlet-container execution; filter runs once after JwtAuthenticationFilter
+        FilterRegistrationBean<AvatarUploadRateLimitFilter> registration =
+                new FilterRegistrationBean<>(avatarUploadRateLimitFilter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     @Profile("!test")
     public DaoAuthenticationProvider daoAuthenticationProvider(
             CustomUserDetailsService userDetailsService,
@@ -114,6 +142,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             AuthRateLimitFilter authRateLimitFilter,
+            AvatarUploadRateLimitFilter avatarUploadRateLimitFilter,
             JwtAuthenticationFilter jwtAuthenticationFilter,
             RestAuthEntryPoint authEntryPoint,
             RestAccessDeniedHandler accessDeniedHandler,
@@ -150,7 +179,8 @@ public class SecurityConfig {
                                 "/api/tasks/**",
                                 "/api/admin/**",
                                 "/api/teams/**",
-                                "/api/projects/**"))
+                                "/api/projects/**",
+                                "/api/profile/**"))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
@@ -169,6 +199,8 @@ public class SecurityConfig {
                                 "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        // Self-service profile personalization & authorized avatar retrieval
+                        .requestMatchers("/api/profile/**").authenticated()
                         // Admin-only user management & system administration
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // Teams & team membership (ADMIN & MANAGER read; ADMIN only write/membership)
@@ -186,7 +218,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/tasks/**").hasAnyRole("ADMIN", "MANAGER")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(authRateLimitFilter, JwtAuthenticationFilter.class);
+                .addFilterBefore(authRateLimitFilter, JwtAuthenticationFilter.class)
+                .addFilterAfter(avatarUploadRateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
