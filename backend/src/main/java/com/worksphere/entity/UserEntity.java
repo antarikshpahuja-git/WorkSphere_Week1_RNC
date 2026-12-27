@@ -2,6 +2,8 @@ package com.worksphere.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,6 +16,7 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 
 @Entity
 @Table(name = "users")
@@ -38,6 +41,17 @@ public class UserEntity {
 
     @Column(name = "job_title", length = 100)
     private String jobTitle;
+
+    @Column(name = "avatar_key", unique = true)
+    private UUID avatarKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "avatar_preset", nullable = false, length = 20)
+    private AvatarPreset avatarPreset = AvatarPreset.GIRL_1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "theme_preference", nullable = false, length = 10)
+    private ThemePreference themePreference = ThemePreference.LIGHT;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -122,6 +136,30 @@ public class UserEntity {
 
     public void setJobTitle(String jobTitle) {
         this.jobTitle = jobTitle;
+    }
+
+    public UUID getAvatarKey() {
+        return avatarKey;
+    }
+
+    public void setAvatarKey(UUID avatarKey) {
+        this.avatarKey = avatarKey;
+    }
+
+    public AvatarPreset getAvatarPreset() {
+        return avatarPreset;
+    }
+
+    public void setAvatarPreset(AvatarPreset avatarPreset) {
+        this.avatarPreset = avatarPreset == null ? AvatarPreset.GIRL_1 : avatarPreset;
+    }
+
+    public ThemePreference getThemePreference() {
+        return themePreference;
+    }
+
+    public void setThemePreference(ThemePreference themePreference) {
+        this.themePreference = themePreference == null ? ThemePreference.LIGHT : themePreference;
     }
 
     public boolean isActive() {

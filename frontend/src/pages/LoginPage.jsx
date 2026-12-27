@@ -97,7 +97,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-12">
+    <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-12 dark:bg-slate-950">
       {/* Left Branding Panel (desktop) */}
       <section className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-950 via-indigo-900 to-slate-900 p-10 text-white lg:col-span-5 lg:flex xl:p-14">
         <div
@@ -182,10 +182,10 @@ export default function LoginPage() {
           <Logo variant="light" size="lg" subtitle="Project & Task Management" />
         </div>
 
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-6">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back</h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Welcome back</h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Sign in with your work credentials to access your WorkSphere workspace.
             </p>
           </div>
@@ -193,7 +193,7 @@ export default function LoginPage() {
           {serverError && (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
+              className="mb-5 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{serverError}</span>
@@ -203,7 +203,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} noValidate className="space-y-5">
             {/* Email Field */}
             <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Email Address
               </label>
               <input
@@ -224,14 +224,14 @@ export default function LoginPage() {
                 placeholder="name@company.com"
                 aria-invalid={Boolean(touched.email && errors.email)}
                 aria-describedby={touched.email && errors.email ? 'email-error' : undefined}
-                className={`block w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+                className={`block w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                   touched.email && errors.email
-                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500 dark:focus:ring-rose-500/20'
+                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
                 }`}
               />
               {touched.email && errors.email && (
-                <p id="email-error" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                <p id="email-error" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {errors.email}
                 </p>
@@ -241,12 +241,12 @@ export default function LoginPage() {
             {/* Password Field */}
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                   Password
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-700 focus:underline focus:outline-none"
+                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-700 focus:underline focus:outline-none dark:text-indigo-400 dark:hover:text-indigo-300"
                 >
                   Forgot Password?
                 </Link>
@@ -270,24 +270,24 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   aria-invalid={Boolean(touched.password && errors.password)}
                   aria-describedby={touched.password && errors.password ? 'password-error' : undefined}
-                  className={`block w-full rounded-lg border bg-white py-2.5 pr-11 pl-3.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+                  className={`block w-full rounded-lg border bg-white py-2.5 pr-11 pl-3.5 text-sm text-slate-900 placeholder-slate-400 transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                     touched.password && errors.password
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500 dark:focus:ring-rose-500/20'
+                      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
                   }`}
                 />
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-400 hover:text-slate-600 focus:text-indigo-600 focus:outline-none disabled:cursor-not-allowed"
+                  className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-slate-400 hover:text-slate-600 focus:text-indigo-600 focus:outline-none disabled:cursor-not-allowed dark:text-slate-500 dark:hover:text-slate-300 dark:focus:text-indigo-400"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {touched.password && errors.password && (
-                <p id="password-error" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600">
+                <p id="password-error" className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {errors.password}
                 </p>
@@ -297,7 +297,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-indigo-400"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-indigo-400 dark:focus:ring-offset-slate-900"
             >
               {submitting ? (
                 <>
@@ -313,13 +313,13 @@ export default function LoginPage() {
             </button>
 
             {submitting && slowWake && (
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-slate-500 dark:text-slate-400">
                 Waking up the server — the first sign-in after idle may take up to a minute.
               </p>
             )}
           </form>
 
-          <p className="mt-6 text-center text-xs text-slate-400">
+          <p className="mt-6 text-center text-xs text-slate-400 dark:text-slate-500">
             Secure access to your WorkSphere workspace.
           </p>
         </div>

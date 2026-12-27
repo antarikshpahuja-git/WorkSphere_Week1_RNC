@@ -22,14 +22,14 @@ function AuthLoadingScreen() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
       <Logo variant="light" size="lg" subtitle="Project & Task Management" />
-      <div className="mt-6 flex items-center gap-2.5 text-sm font-medium text-slate-600">
-        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
+      <div className="mt-6 flex items-center gap-2.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
         <span>Verifying session...</span>
       </div>
       {slowWake && (
-        <p className="mt-2 max-w-xs text-center text-xs text-slate-500">
+        <p className="mt-2 max-w-xs text-center text-xs text-slate-500 dark:text-slate-400">
           Waking up the server — the first request after idle may take up to a minute.
         </p>
       )}

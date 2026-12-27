@@ -34,6 +34,17 @@ public interface TaskJpaRepository extends JpaRepository<TaskEntity, Long> {
 
     boolean existsByProject_IdAndAssignedTo_Id(Long projectId, Long assignedToId);
 
+    @Query("SELECT CASE WHEN COUNT(tk) > 0 THEN true ELSE false END " +
+            "FROM TaskEntity tk " +
+            "WHERE tk.project.team.manager.id = :managerId " +
+            "AND (tk.assignedTo.id = :userId OR tk.createdBy.id = :userId)")
+    boolean existsTaskInManagedTeamInvolvingUser(@Param("managerId") Long managerId, @Param("userId") Long userId);
+
+    @Query("SELECT CASE WHEN COUNT(tk) > 0 THEN true ELSE false END " +
+            "FROM TaskEntity tk " +
+            "WHERE tk.assignedTo.id = :employeeId AND tk.createdBy.id = :userId")
+    boolean existsAssignedTaskCreatedByUser(@Param("employeeId") Long employeeId, @Param("userId") Long userId);
+
     @Query("SELECT tk.project.team.id FROM TaskEntity tk WHERE tk.id = :id")
     Optional<Long> findTeamIdByTaskId(@Param("id") Long id);
 

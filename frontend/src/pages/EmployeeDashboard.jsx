@@ -174,12 +174,12 @@ export default function EmployeeDashboard() {
   return (
     <div className="space-y-6">
       {/* Personal Welcome Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
             Welcome back, {user?.fullName?.split(' ')[0] || 'there'}
           </h2>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             {projectsLoading && projects.length === 0
               ? 'Loading your assigned projects...'
               : projectsError
@@ -262,12 +262,12 @@ export default function EmployeeDashboard() {
           {/* Assigned Tasks Table */}
           <section
             id="assigned-tasks"
-            className="scroll-mt-20 rounded-xl border border-slate-200 bg-white shadow-xs"
+            className="scroll-mt-20 rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">My Assigned Tasks</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">My Assigned Tasks</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Track status and upcoming deadlines for your active tasks
                 </p>
               </div>
@@ -277,7 +277,7 @@ export default function EmployeeDashboard() {
                   type="button"
                   onClick={loadTasks}
                   disabled={tasksLoading}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                   aria-label="Refresh assigned tasks"
                 >
                   <RefreshCw
@@ -296,7 +296,7 @@ export default function EmployeeDashboard() {
                       className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                         statusFilter === f.key
                           ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                       }`}
                     >
                       {f.label}
@@ -309,7 +309,7 @@ export default function EmployeeDashboard() {
             {taskActionError && (
               <div
                 role="alert"
-                className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{taskActionError}</span>
@@ -317,14 +317,14 @@ export default function EmployeeDashboard() {
             )}
 
             {tasksLoading && tasks.length === 0 && (
-              <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
+              <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                 <span>Loading your assigned tasks...</span>
               </div>
             )}
 
             {!tasksLoading && tasksError && (
-              <div className="mx-5 my-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              <div className="mx-5 my-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{tasksError}</span>
@@ -332,7 +332,7 @@ export default function EmployeeDashboard() {
                 <button
                   type="button"
                   onClick={loadTasks}
-                  className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+                  className="rounded-md bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-slate-900 dark:text-rose-300 dark:ring-rose-500/40 dark:hover:bg-rose-500/20"
                 >
                   Retry
                 </button>
@@ -340,7 +340,7 @@ export default function EmployeeDashboard() {
             )}
 
             {!tasksLoading && !tasksError && visibleTasks.length === 0 && (
-              <div className="px-5 py-10 text-center text-sm text-slate-500">
+              <div className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                 {tasks.length === 0
                   ? 'You currently have no tasks assigned.'
                   : 'No tasks currently in this status. Try selecting another filter.'}
@@ -350,7 +350,7 @@ export default function EmployeeDashboard() {
             {!tasksError && visibleTasks.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[580px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
                     <tr>
                       <th className="px-5 py-3">Task</th>
                       <th className="px-5 py-3">Priority</th>
@@ -359,19 +359,19 @@ export default function EmployeeDashboard() {
                       <th className="px-5 py-3 text-right">Details</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {visibleTasks.map((task) => {
                       const isBusy = busyTaskId === task.id;
                       return (
-                        <tr key={task.id} className="hover:bg-slate-50/70">
+                        <tr key={task.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
                           <td className="px-5 py-3.5">
-                            <p className="font-medium text-slate-900">{task.title}</p>
-                            <p className="mt-0.5 text-xs text-slate-500">{task.project}</p>
+                            <p className="font-medium text-slate-900 dark:text-slate-100">{task.title}</p>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{task.project}</p>
                           </td>
                           <td className="px-5 py-3.5">
                             <Badge value={task.priority} />
                           </td>
-                          <td className="px-5 py-3.5 text-xs font-medium text-slate-600">
+                          <td className="px-5 py-3.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                             {formatShortDate(task.dueDate)}
                           </td>
                           <td className="px-5 py-3.5 text-right">
@@ -380,7 +380,7 @@ export default function EmployeeDashboard() {
                               value={task.status}
                               disabled={isBusy}
                               onChange={(e) => handleStatusChange(task, e.target.value)}
-                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:opacity-60"
+                              className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:focus:ring-indigo-500/20"
                             >
                               {STATUS_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -393,7 +393,7 @@ export default function EmployeeDashboard() {
                             <button
                               type="button"
                               onClick={() => setDetailTaskId(task.id)}
-                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
+                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                               title={`View details for ${task.title}`}
                               aria-label={`View details for ${task.title}`}
                             >
@@ -412,18 +412,18 @@ export default function EmployeeDashboard() {
           {/* Personal Progress Summary */}
           <section
             id="progress-summary"
-            className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+            className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Personal Progress Summary
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Weighted progress across your assigned tasks
                 </p>
               </div>
-              <span className="text-sm font-bold text-indigo-700">
+              <span className="text-sm font-bold text-indigo-700 dark:text-indigo-400">
                 {tasksLoading && tasks.length === 0 ? '—' : tasksError ? '—' : `${completionPct}% weighted`}
               </span>
             </div>
@@ -436,18 +436,18 @@ export default function EmployeeDashboard() {
               />
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
               {nextDeadlineTask ? (
                 <>
-                  <span className="inline-flex items-center gap-2 font-medium text-slate-800">
-                    <Calendar className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-2 font-medium text-slate-800 dark:text-slate-100">
+                    <Calendar className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                     Next deadline: {formatShortDate(nextDeadlineTask.dueDate)} — {nextDeadlineTask.title}
                   </span>
                   <Badge value={nextDeadlineTask.priority} />
                 </>
               ) : (
-                <span className="inline-flex items-center gap-2 font-medium text-slate-600">
-                  <Calendar className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <span className="inline-flex items-center gap-2 font-medium text-slate-600 dark:text-slate-300">
+                  <Calendar className="h-4 w-4 text-slate-400 dark:text-slate-500" aria-hidden="true" />
                   {tasksLoading && tasks.length === 0
                     ? 'Calculating upcoming deadlines...'
                     : tasksError
@@ -463,12 +463,12 @@ export default function EmployeeDashboard() {
         <div className="space-y-6">
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">Assigned Projects</h2>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Assigned Projects</h2>
               <button
                 type="button"
                 onClick={loadProjects}
                 disabled={projectsLoading}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 aria-label="Refresh assigned projects"
               >
                 <RefreshCw
@@ -480,14 +480,14 @@ export default function EmployeeDashboard() {
             </div>
 
             {projectsLoading && projects.length === 0 && (
-              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-6 text-xs text-slate-500">
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-hidden="true" />
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
                 <span>Loading projects...</span>
               </div>
             )}
 
             {!projectsLoading && projectsError && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-700">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{projectsError}</span>
@@ -495,7 +495,7 @@ export default function EmployeeDashboard() {
                 <button
                   type="button"
                   onClick={loadProjects}
-                  className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+                  className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-slate-900 dark:text-rose-300 dark:ring-rose-500/40 dark:hover:bg-rose-500/20"
                 >
                   Retry
                 </button>
@@ -503,7 +503,7 @@ export default function EmployeeDashboard() {
             )}
 
             {!projectsLoading && !projectsError && projects.length === 0 && (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500">
+              <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
                 No projects currently have tasks assigned to you.
               </div>
             )}

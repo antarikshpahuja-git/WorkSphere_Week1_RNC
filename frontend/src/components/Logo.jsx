@@ -1,7 +1,7 @@
 export default function Logo({ variant = 'light', size = 'md', subtitle = null }) {
   const iconSize = size === 'lg' ? 'h-10 w-10 text-lg' : 'h-8 w-8 text-base';
-  const titleColor = variant === 'dark' ? 'text-white' : 'text-slate-900';
-  const subColor = variant === 'dark' ? 'text-indigo-200' : 'text-slate-500';
+  const titleColor = variant === 'dark' ? 'text-white' : 'text-slate-900 dark:text-slate-100';
+  const subColor = variant === 'dark' ? 'text-indigo-200' : 'text-slate-500 dark:text-slate-400';
   const boxStyle =
     variant === 'dark'
       ? 'bg-white/15 text-white ring-1 ring-white/25'

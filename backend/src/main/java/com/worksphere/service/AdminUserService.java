@@ -2,6 +2,7 @@ package com.worksphere.service;
 
 import com.worksphere.dto.AdminUserResponse;
 import com.worksphere.dto.CreateUserRequest;
+import com.worksphere.entity.AvatarPreset;
 import com.worksphere.entity.RoleEntity;
 import com.worksphere.entity.RoleName;
 import com.worksphere.entity.UserEntity;
@@ -79,6 +80,7 @@ public class AdminUserService {
         user.setTokenVersion(0);
 
         UserEntity saved = userRepository.save(user);
+        saved.setAvatarPreset(AvatarPreset.defaultForUserId(saved.getId()));
         log.info("Admin userId={} created userId={} with role={}", actorAdminId, saved.getId(), role.getName());
         return AdminUserResponse.from(saved);
     }

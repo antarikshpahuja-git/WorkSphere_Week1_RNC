@@ -11,6 +11,7 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
+import Avatar from './Avatar';
 import Logo from './Logo';
 import { useAuth } from '../context/AuthContext';
 
@@ -50,7 +51,7 @@ function SidebarContent({ onClose }) {
     }`;
 
   return (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-100">
+    <div className="flex h-full flex-col bg-slate-900 text-slate-100 dark:border-r dark:border-slate-800 dark:bg-slate-900">
       {/* Brand header */}
       <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
         <Logo variant="dark" subtitle="Project Workspace" />
@@ -124,13 +125,15 @@ function SidebarContent({ onClose }) {
       <div className="border-t border-slate-800 p-3 space-y-2">
         {user && (
           <div className="flex items-center gap-2.5 rounded-lg bg-slate-800/60 px-3 py-2">
-            <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                user.avatarColor || 'bg-indigo-600 text-white'
-              }`}
-            >
-              {user.initials || 'WS'}
-            </span>
+            <Avatar
+              src={user.avatarUrl}
+              preset={user.avatarPreset}
+              initials={user.initials || 'WS'}
+              alt={`${user.fullName || user.email} avatar`}
+              size="md"
+              fallbackClassName={user.avatarColor || 'bg-indigo-600 text-white'}
+              className="ring-white/15"
+            />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-white">
                 {user.fullName || user.email}
@@ -166,7 +169,7 @@ export default function Sidebar({ mobileOpen, onCloseMobile }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
           <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] dark:bg-black/70"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

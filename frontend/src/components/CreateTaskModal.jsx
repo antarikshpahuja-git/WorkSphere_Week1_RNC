@@ -237,18 +237,18 @@ export default function CreateTaskModal({
       aria-labelledby="task-modal-title"
     >
       <div
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] dark:bg-black/70"
         onClick={() => !submitting && onClose()}
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
-            <h2 id="task-modal-title" className="text-lg font-semibold text-slate-900">
+            <h2 id="task-modal-title" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               {isEditMode ? `Edit Task #${task.id}` : 'Create New Task'}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {isEditMode
                 ? 'Update task details via PUT /api/tasks/{id} (project cannot be changed)'
                 : 'Creates a task persisted in PostgreSQL via POST /api/tasks'}
@@ -258,7 +258,7 @@ export default function CreateTaskModal({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />
@@ -269,7 +269,7 @@ export default function CreateTaskModal({
           {submitError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+              className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{submitError}</span>
@@ -277,7 +277,7 @@ export default function CreateTaskModal({
           )}
 
           <div>
-            <label htmlFor="task-title" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="task-title" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
               Task Title *
             </label>
             <input
@@ -288,19 +288,19 @@ export default function CreateTaskModal({
               disabled={submitting}
               placeholder="e.g., Implement API pagination"
               maxLength={160}
-              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
+              className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:ring-2 focus:outline-none disabled:bg-slate-50 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                 fieldErrors.title
-                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/60 dark:focus:ring-rose-500/20'
+                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
               }`}
             />
             {fieldErrors.title && (
-              <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.title}</p>
+              <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.title}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="task-desc" className="mb-1 block text-xs font-semibold text-slate-700">
+            <label htmlFor="task-desc" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
               Description
             </label>
             <textarea
@@ -311,24 +311,24 @@ export default function CreateTaskModal({
               disabled={submitting}
               placeholder="Implementation scope or acceptance criteria..."
               maxLength={4000}
-              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
+              className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:ring-2 focus:outline-none disabled:bg-slate-50 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                 fieldErrors.description
-                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                  ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/60 dark:focus:ring-rose-500/20'
+                  : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
               }`}
             />
             {fieldErrors.description && (
-              <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.description}</p>
+              <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.description}</p>
             )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="task-project" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="task-project" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Project *
               </label>
               {isEditMode ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
                   {selectedProject?.name || task?.project || `Project #${task?.projectId}`}
                 </div>
               ) : (
@@ -337,10 +337,10 @@ export default function CreateTaskModal({
                   value={form.projectId}
                   onChange={(e) => updateField('projectId', e.target.value)}
                   disabled={submitting || projects.length === 0}
-                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 ${
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                     fieldErrors.projectId
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/60 dark:focus:ring-rose-500/20'
+                      : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
                   }`}
                 >
                   <option value="">
@@ -355,23 +355,23 @@ export default function CreateTaskModal({
                 </select>
               )}
               {fieldErrors.projectId && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.projectId}</p>
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.projectId}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="task-assignee" className="mb-1 block text-xs font-semibold text-slate-700">
-                Assigned To <span className="font-normal text-slate-400">(optional)</span>
+              <label htmlFor="task-assignee" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Assigned To <span className="font-normal text-slate-400 dark:text-slate-500">(optional)</span>
               </label>
               <select
                 id="task-assignee"
                 value={form.assignedToId}
                 onChange={(e) => updateField('assignedToId', e.target.value)}
                 disabled={submitting || !activeTeamId || membersLoading}
-                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 ${
+                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 disabled:text-slate-400 dark:bg-slate-800 dark:text-slate-100 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                   fieldErrors.assignedToId
-                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/60 dark:focus:ring-rose-500/20'
+                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
                 }`}
               >
                 <option value="">
@@ -389,29 +389,29 @@ export default function CreateTaskModal({
                 ))}
               </select>
               {membersError && (
-                <p className="mt-1 text-xs text-rose-600">
+                <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                   Unable to load team members: {membersError}
                 </p>
               )}
               {!membersLoading && !membersError && activeTeamId && teamMembers.length === 0 && (
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   No active members in this project&apos;s team. Task can remain unassigned.
                 </p>
               )}
               {currentAssigneeMissing && (
-                <p className="mt-1 text-[11px] text-amber-700">
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
                   Current assignee is inactive or no longer on this team. Select an active member or Unassigned before saving.
                 </p>
               )}
               {fieldErrors.assignedToId && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.assignedToId}</p>
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.assignedToId}</p>
               )}
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="task-priority" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="task-priority" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Priority *
               </label>
               <select
@@ -419,19 +419,19 @@ export default function CreateTaskModal({
                 value={form.priority}
                 onChange={(e) => updateField('priority', e.target.value)}
                 disabled={submitting}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-indigo-500/20 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500"
               >
                 <option value="LOW">Low</option>
                 <option value="MEDIUM">Medium</option>
                 <option value="HIGH">High</option>
               </select>
               {fieldErrors.priority && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.priority}</p>
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.priority}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="task-status" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="task-status" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Status *
               </label>
               <select
@@ -439,19 +439,19 @@ export default function CreateTaskModal({
                 value={form.status}
                 onChange={(e) => updateField('status', e.target.value)}
                 disabled={submitting}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none disabled:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-indigo-500/20 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500"
               >
                 <option value="TODO">To Do</option>
                 <option value="IN_PROGRESS">In Progress</option>
                 <option value="DONE">Done</option>
               </select>
               {fieldErrors.status && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.status}</p>
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.status}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="task-due" className="mb-1 block text-xs font-semibold text-slate-700">
+              <label htmlFor="task-due" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
                 Due Date *
               </label>
               <input
@@ -460,31 +460,31 @@ export default function CreateTaskModal({
                 value={form.dueDate}
                 onChange={(e) => updateField('dueDate', e.target.value)}
                 disabled={submitting}
-                className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 ${
+                className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:outline-none disabled:bg-slate-50 dark:bg-slate-800 dark:text-slate-100 dark:disabled:bg-slate-800/40 dark:disabled:text-slate-500 ${
                   fieldErrors.dueDate
-                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                    ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/60 dark:focus:ring-rose-500/20'
+                    : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100 dark:border-slate-700 dark:focus:ring-indigo-500/20'
                 }`}
               />
               {fieldErrors.dueDate && (
-                <p className="mt-1 text-xs font-medium text-rose-600">{fieldErrors.dueDate}</p>
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.dueDate}</p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || (!isEditMode && projects.length === 0)}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300"
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-indigo-300 dark:disabled:bg-indigo-500/30 dark:disabled:text-slate-400"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               <span>

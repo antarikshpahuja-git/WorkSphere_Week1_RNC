@@ -50,6 +50,11 @@ public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
             "WHERE t.id = :teamId AND m.id = :userId")
     boolean existsMemberByTeamIdAndUserId(@Param("teamId") Long teamId, @Param("userId") Long userId);
 
+    @Query("SELECT CASE WHEN COUNT(t) > 0 THEN true ELSE false END " +
+            "FROM TeamEntity t JOIN t.members m " +
+            "WHERE t.manager.id = :managerId AND m.id = :userId")
+    boolean existsManagedTeamWithMember(@Param("managerId") Long managerId, @Param("userId") Long userId);
+
     /**
      * Aggregate member counts in a single query to avoid N+1 lazy collection loads.
      */
