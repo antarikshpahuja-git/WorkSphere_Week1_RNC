@@ -9,6 +9,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -60,6 +62,50 @@ class SecurityAuthorizationRulesTest {
     }
 
     @Test
+    void csrfAcceptsMatchingRawCookieAndHeaderAndRejectsMismatch() throws Exception {
+        Cookie xsrfCookie = new Cookie("XSRF-TOKEN", "raw-spa-csrf-token-value");
+        Cookie mismatchedCookie = new Cookie("XSRF-TOKEN", "different-csrf-token-value");
+
+        // Matching raw XSRF-TOKEN cookie and X-XSRF-TOKEN header must pass CSRF validation
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(xsrfCookie)
+                        .header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
+
+        // Mismatched cookie and header must still be rejected with 403
+        mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(mismatchedCookie)
+                        .header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Invalid or missing CSRF token."));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(mismatchedCookie)
+                        .header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Invalid or missing CSRF token."));
+    }
+
+    @Test
+    void profileMutationEndpointsRejectRefreshCookieAloneWithoutCsrfError() throws Exception {
+        Cookie refreshCookie = new Cookie("worksphere_refresh", "some-opaque-token");
+
+        mockMvc.perform(patch("/api/profile/avatar/preset").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/profile/preferences").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/profile/avatar").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/profile/avatar").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @WithMockUser(roles = "EMPLOYEE")
     void employeeIsDeniedAdminTeamsAndWriteEndpoints() throws Exception {
         mockMvc.perform(get("/api/admin/users")).andExpect(status().isForbidden());
@@ -103,7 +149,7 @@ class SecurityAuthorizationRulesTest {
     void securityHeadersAreAppliedToResponses() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
-                .andExpect(header().exists("Content-Security-Policy"))
+                .andExpect(header().string("Content-Security-Policy", containsString("img-src 'self' data: blob:;")))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().string("Permissions-Policy",
                         "camera=(), microphone=(), geolocation=(), payment=(), usb=()"));
