@@ -152,6 +152,14 @@ Additional capabilities:
 - Calculated centrally on the backend with a single grouped aggregate query (no N+1 queries).
 - Reflected consistently across Admin, Manager and Employee project progress indicators.
 
+### 8. Profile Personalization
+
+- Six built-in avatar presets: `GIRL_1`, `GIRL_2`, `BOY_1`, `BOY_2`, `BOY_3`, `BOY_4`.
+- Custom JPEG/PNG avatar uploads stored in PostgreSQL.
+- Avatar removal and preset selection (uploaded photos take priority over presets, with initials fallback when neither is displayed).
+- Persistent theme preferences: `LIGHT`, `DARK`, `SYSTEM`.
+- Profile preferences persist across sessions and refreshes.
+
 ---
 
 ## Role-Based Access Control
@@ -286,7 +294,25 @@ Plain-text passwords are never stored in PostgreSQL.
 
 ### CSRF Protection
 
-Cookie-authenticated refresh and logout operations require CSRF protection using the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header.
+Cookie-authenticated refresh and logout operations remain protected by CSRF using the `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header. CSRF is not disabled globally; stateless resource endpoints (including `/api/profile/**`) authenticate exclusively via `Authorization: Bearer` JWT headers rather than ambient cookies.
+
+### Authenticated Profile Access
+
+Profile mutation endpoints derive the target user from the authenticated principal on the backend rather than accepting a client-selected user ID.
+
+### Avatar Upload Security
+
+Uploaded profile images are validated and processed in `AvatarImageService`:
+
+- Maximum raw upload: 2 MB.
+- Maximum stored image: 512 KB.
+- JPEG and PNG only, verified using magic-byte signatures rather than trusting filenames or `Content-Type`.
+- Maximum input dimensions: 4096 × 4096 pixels.
+- Maximum input resolution: 16 megapixels.
+- Processed output: maximum 256 × 256 pixels.
+- Images are decoded, resized, and re-encoded in memory (`MemoryCacheImageInputStream` / `MemoryCacheImageOutputStream`).
+- PNG images exceeding the 512 KB stored-size limit can fall back to JPEG.
+- Concurrent image decoding is limited to two operations (`Semaphore`).
 
 ### Authorization
 
@@ -378,6 +404,8 @@ Flyway manages database schema changes through versioned SQL migrations.
 |---|---|
 | V1 | Initial application schema |
 | V2 | Password reset token storage |
+| V3 | User avatars and theme preferences |
+| V4 | User avatar preset |
 
 Hibernate uses schema validation rather than automatically modifying the database schema.
 
@@ -389,13 +417,16 @@ Key database responsibilities include:
 - Task assignments and workflow state.
 - Refresh-token persistence.
 - Password-reset token persistence.
+- User avatar binary storage, preset selections and theme preferences.
 
 Migration files:
 
 ```text
 backend/src/main/resources/db/migration/
 ├── V1__init_schema.sql
-└── V2__password_reset_tokens.sql
+├── V2__password_reset_tokens.sql
+├── V3__user_avatars_and_theme_preference.sql
+└── V4__user_avatar_preset.sql
 ```
 
 See [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) for the database design.
@@ -620,7 +651,7 @@ Never commit actual database passwords, JWT secrets, Brevo keys or other credent
 
 ## API Overview
 
-Base path (28 endpoints total):
+Base path (33 endpoints total):
 
 ```text
 /api
@@ -637,6 +668,18 @@ Base path (28 endpoints total):
 | GET | `/me` | Retrieve current user |
 | POST | `/forgot-password` | Request password-reset email |
 | POST | `/reset-password` | Set a new password |
+
+### Profile — `/api/profile`
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/avatar` | Upload a custom avatar |
+| PATCH | `/avatar/preset` | Select a built-in avatar |
+| DELETE | `/avatar` | Remove uploaded avatar |
+| GET | `/avatar/{userId}` | Retrieve an authorized user's avatar |
+| PATCH | `/preferences` | Update theme preference |
+
+Profile mutations operate strictly on the authenticated user derived from the security principal rather than accepting a client-selected user ID.
 
 ### Admin Users — `/api/admin/users`
 
@@ -697,12 +740,12 @@ PostgreSQL integration tests require the database environment variables to be co
 mvn test "-Dtest=PasswordResetIntegrationTest,PostgresPersistenceTest,AuthIntegrationTest,AdminUserIntegrationTest,TeamIntegrationTest,ProjectIntegrationTest,TaskIntegrationTest,RefreshTokenCleanupIntegrationTest"
 ```
 
-### Frontend Validation Tests
+### Frontend Unit Tests
 
 From `frontend/`:
 
 ```powershell
-node --test src/utils/passwordResetValidation.test.js
+node --test src/utils/*.test.js
 ```
 
 ### Frontend Production Build
@@ -719,29 +762,30 @@ From `backend/`:
 docker build -t worksphere-backend:local .
 ```
 
-### Verified Results (December 26, 2026)
+### Verified Results
 
-#### Local Automated Test & Build Results
+#### Latest Automated Test & Build Results
 
 | Verification | Result |
 |---|---|
-| Complete backend test suite (`mvn test`) | 127 run, 127 passed, 0 failed, 0 errors, 0 skipped |
-| PostgreSQL `ProjectIntegrationTest` | 4/4 passed against local PostgreSQL 17 |
-| `ProjectServiceTest` | 7/7 passed |
-| Frontend password-reset validation tests | 3/3 passed |
-| Frontend production build (`npm run build`) | Passed |
-| Docker build (Google Asia-Pacific Maven Central mirror) | Passed |
+| Full backend Maven suite (`mvn -B test`) | 159 tests total, 0 failures, 0 errors, 37 skipped (`DB_URL` not configured for database-dependent tests in that run) |
+| Focused `SecurityAuthorizationRulesTest` | 11 tests, 0 failures, 0 errors, 0 skipped |
+| Frontend tests (`node --test src/utils/*.test.js`) | 33 passed, 0 failed, 0 skipped |
+| Frontend production build (`npm run build`) | Successful |
 
-#### Production Smoke-Test Results
+*Note:* The 37 skipped backend tests are PostgreSQL integration tests that require `DB_URL` to be configured; they were skipped rather than executed in the latest Maven run.
 
-| Smoke Test | Result |
+#### Earlier Production & Container Verification (December 26, 2026)
+
+| Verification | Result |
 |---|---|
+| Docker build (Google Asia-Pacific Maven Central mirror) | Passed |
 | Forgot Password email delivery via Brevo HTTPS API | Verified |
 | Password reset flow completion | Verified |
 | Admin login using the newly reset password | Verified |
 | Dynamic project progress (task toggled `IN_PROGRESS` → `DONE` and reverted) | Verified |
 
-These results reflect the verified December 26, 2026 local test runs and live production smoke tests, not a continuously running CI pipeline.
+These results reflect manual verification runs rather than a continuously running CI pipeline.
 
 ---
 
